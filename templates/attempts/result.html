@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+
+{# Page title showing result exam title from `exam` #}
+{% block title %}Result - {{ exam.title }} - ExamGuard{% endblock %}
+
+{# Top bar heading for student result page #}
+{% block page_heading %}Exam Result{% endblock %}
+
+{# Main content block displaying score summary and per-question review (`review_rows`) #}
+{% block content %}
+<div class="eg-card p-4 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div>
+      <h1 class="h4 mb-1">{{ exam.title }}</h1>
+      <div class="text-muted small">
+        Status: <span class="badge bg-secondary">{{ attempt.get_status_display }}</span> &middot;
+        Submitted: {{ attempt.submitted_at|date:"d M Y H:i" }}
+      </div>
+    </div>
+    <div class="text-end">
+      <div class="h3 mb-1">
+        {{ current_score }} / {{ total_marks }}
+        {# Show Provisional badge whenever any written answer awaits teacher grading #}
+        {% if is_provisional %}
+          <span class="badge bg-warning text-dark fs-6 align-middle">Provisional</span>
+        {% endif %}
+      </div>
+      {# Show Passed / Failed badge based on current score vs exam.passing_marks #}
+      {% if passed %}
+        <span class="badge bg-success">Passed (Passing: {{ exam.passing_marks }})</span>
+      {% else %}
+        <span class="badge bg-danger">Below Passing (Passing: {{ exam.passing_marks }})</span>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if is_provisional %}
+    <div class="alert alert-warning mt-3 mb-0 py-2 small">
+      Short-answer or code responses are awaiting teacher grading. Your final score will update once graded.
+    </div>
+  {% endif %}
+</div>
+
+{# Class comparison summary shown only once the exam window is COMPLETED (`class_comparison`) #}
+{% if class_comparison %}
+  <div class="eg-card p-4 mb-4">
+    <h2 class="h5 mb-3">Class Comparison</h2>
+    <div class="row g-3">
+      <div class="col-md-4">
+        <div class="border rounded p-3 eg-card-upcoming">
+          <div class="small text-muted">Class Average</div>
+          <div class="h4 mb-0">{{ class_comparison.class_average }} / {{ total_marks }}</div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="border rounded p-3 eg-card-active">
+          <div class="small text-muted">Highest Score</div>
+          <div class="h4 mb-0">{{ class_comparison.class_highest }} / {{ total_marks }}</div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="border rounded p-3 eg-card-completed">
+          <div class="small text-muted">Submitted Attempts</div>
+          <div class="h4 mb-0">{{ class_comparison.class_count }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+{% else %}
+  <div class="eg-card p-3 mb-4 small text-muted">
+    Class average comparison becomes visible once the exam schedule closes (COMPLETED).
+  </div>
+{% endif %}
+
+<div class="eg-card p-4">
+  <h2 class="h5 mb-3">Per-Question Review</h2>
+  {# Loop through each reviewed question item from `review_rows` #}
+  {% for row in review_rows %}
+    <div class="border rounded p-3 mb-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="fw-semibold">Q{{ row.display_number }} ({{ row.question.get_question_type_display }})</span>
+        <span class="badge bg-light text-dark border">
+          {% if row.answer and row.answer.marks_awarded != None %}
+            {{ row.answer.marks_awarded }} / {{ row.question.marks }} marks
+          {% else %}
+            Pending grading / {{ row.question.marks }} marks
+          {% endif %}
+        </span>
+      </div>
+      <p class="mb-2">{{ row.question.text|linebreaksbr }}</p>
+
+      {# Show student choice vs correct option for MCQs, or saved text for written questions #}
+      {% if row.question.question_type == 'mcq' %}
+        <div class="small">
+          <div>
+            <strong>Your answer:</strong>
+            {% if row.answer and row.answer.selected_option %}
+              {{ row.answer.selected_option.text }}
+            {% else %}
+              <span class="text-muted">Unanswered</span>
+            {% endif %}
+          </div>
+          {% if row.correct_option %}
+            <div class="text-success"><strong>Correct answer:</strong> {{ row.correct_option.text }}</div>
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="small bg-light border rounded p-2">
+          <strong>Your response:</strong>
+          <div class="mt-1 {% if row.question.question_type == 'code' %}font-monospace{% endif %}">
+            {% if row.answer and row.answer.text_answer %}
+              {{ row.answer.text_answer|linebreaksbr }}
+            {% else %}
+              <span class="text-muted">No response submitted.</span>
+            {% endif %}
+          </div>
+        </div>
+        {% if row.answer and row.answer.teacher_comment %}
+          <div class="small text-muted mt-2">
+            <strong>Teacher comment:</strong> {{ row.answer.teacher_comment }}
+          </div>
+        {% endif %}
+      {% endif %}
+    </div>
+  {% endfor %}
+
+  <a href="{% url 'student_dashboard' %}" class="btn btn-eg-primary">Back to Dashboard</a>
+</div>
+{% endblock %}

@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% load static %}
+
+{# Page title block showing the exam title from `exam` #}
+{% block title %}Instructions - {{ exam.title }} - ExamGuard{% endblock %}
+
+{# Top bar heading for exam instructions #}
+{% block page_heading %}Exam Instructions{% endblock %}
+
+{# Main content block listing rules, duration, active cheating rules, and Start button #}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="eg-card p-4">
+      <h1 class="h4 mb-1">{{ exam.title }}</h1>
+      <p class="text-muted small mb-3">
+        Branch: <strong>{{ exam.branch.code }}</strong> &middot;
+        Duration: <strong>{{ exam.duration_minutes }} minutes</strong> &middot;
+        Total Marks: <strong>{{ exam.total_marks }}</strong> &middot;
+        Passing Marks: <strong>{{ exam.passing_marks }}</strong>
+      </p>
+
+      {# Exam description provided by the teacher (`exam.description`) #}
+      {% if exam.description %}
+        <div class="mb-3">
+          <h2 class="h6">Description</h2>
+          <p class="mb-0">{{ exam.description }}</p>
+        </div>
+      {% endif %}
+
+      <hr>
+      <h2 class="h6 mb-2">Rules &amp; Anti-Cheating Settings</h2>
+      <ul class="mb-4">
+        <li>You are allowed <strong>one attempt only</strong>. Starting a second attempt is blocked.</li>
+        <li>Your timer runs on the server; reloading or reopening the page never resets or extends your time.</li>
+        <li>Answers autosave as you work and are rejected once your deadline passes.</li>
+        <li>Maximum allowed violations: <strong>{{ exam.max_violations }}</strong>. Earlier violations show a warning; violation #{{ exam.max_violations }} ends and submits your exam automatically.</li>
+        <li>Webcam required: <strong>{% if exam.require_camera %}Yes{% else %}No{% endif %}</strong></li>
+        <li>Fullscreen required: <strong>{% if exam.require_fullscreen %}Yes{% else %}No{% endif %}</strong></li>
+        <li>Copy/paste and right-click blocked: <strong>{% if exam.block_copy_paste %}Yes{% else %}No{% endif %}</strong></li>
+      </ul>
+
+      {# Camera permission test panel rendered only when `exam.require_camera` is enabled #}
+      {% if exam.require_camera and not existing_attempt and is_active %}
+        <div id="camera-check-box" data-require-camera="true" class="border rounded p-3 mb-4 bg-light">
+          <h3 class="h6 mb-2">Webcam Check Required</h3>
+          <video id="camera-check-video" class="eg-webcam-preview d-block" autoplay muted playsinline></video>
+          <div id="camera-check-status" class="small text-muted mt-2">Checking webcam access...</div>
+          <button id="retry-camera-btn" type="button" class="btn btn-sm btn-outline-secondary mt-2">
+            Retry Camera Check
+          </button>
+        </div>
+      {% endif %}
+
+      {# Action area conditioned on `existing_attempt` and `is_active` #}
+      {% if existing_attempt %}
+        {% if existing_attempt.is_finished %}
+          <div class="alert alert-info mb-3">
+            You have already completed this exam ({{ existing_attempt.get_status_display }}).
+          </div>
+          <a href="{% url 'attempt_result' existing_attempt.id %}" class="btn btn-eg-primary">View Result</a>
+        {% else %}
+          <div class="alert alert-warning mb-3">
+            You already have an attempt in progress. Your original server deadline still applies.
+          </div>
+          <a href="{% url 'exam_take' exam.id %}" class="btn btn-eg-primary">Resume Exam</a>
+        {% endif %}
+      {% elif is_active %}
+        <form method="post" action="{% url 'exam_start' exam.id %}">
+          {% csrf_token %}
+          <button id="start-exam-btn"
+                  type="submit"
+                  class="btn btn-eg-primary"
+                  {% if exam.require_camera %}disabled{% endif %}>
+            Start Exam
+          </button>
+          <a href="{% url 'student_dashboard' %}" class="btn btn-outline-secondary ms-2">Back</a>
+        </form>
+      {% else %}
+        <div class="alert alert-warning mb-0">
+          This exam is currently <strong>{{ exam.status|upper }}</strong>. You can start only while it is active.
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{# Load webcam.js to run the pre-exam camera check when required #}
+{% block extra_js %}
+<script src="{% static 'js/webcam.js' %}"></script>
+{% endblock %}

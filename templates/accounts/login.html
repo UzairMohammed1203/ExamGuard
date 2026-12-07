@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{# Page title block for the login screen #}
+{% block title %}Login - ExamGuard{% endblock %}
+
+{# Main content block displaying the centered email/password login card #}
+{% block content %}
+<div class="row justify-content-center mt-4">
+  <div class="col-md-5 col-lg-4">
+    <div class="eg-card p-4">
+      <h1 class="h4 mb-1">ExamGuard Login</h1>
+      <p class="text-muted small mb-4">Sign in with your approved email and password.</p>
+
+      {# Login form fed by LoginForm (`form`) from accounts.views.login_view #}
+      <form method="post" novalidate>
+        {% csrf_token %}
+
+        {# Non-field authentication errors (e.g., invalid email or password) #}
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        {# Loop over LoginForm fields (`form`) to render email and password inputs #}
+        {% for field in form %}
+          <div class="mb-3">
+            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {# Field-level validation error if present #}
+            {% if field.errors %}
+              <div class="text-danger small mt-1">{{ field.errors|striptags }}</div>
+            {% endif %}
+          </div>
+        {% endfor %}
+
+        <button type="submit" class="btn btn-eg-primary w-100">Login</button>
+      </form>
+
+      <hr class="my-3">
+      <div class="text-center small">
+        New teacher or student? <a href="{% url 'register' %}">Create an account</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

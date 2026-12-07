@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% load static %}
+
+{# Page title showing the exam title from `exam` #}
+{% block title %}Statistics - {{ exam.title }} - ExamGuard{% endblock %}
+
+{# Top bar heading for exam statistics #}
+{% block page_heading %}Exam Statistics{% endblock %}
+
+{# Main content block displaying KPIs, Chart.js charts, and per-question accuracy table #}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h1 class="h4 mb-0">{{ exam.title }}</h1>
+    <div class="small text-muted">Branch: {{ exam.branch.code }} &middot; Total Marks: {{ total_marks }} &middot; Passing: {{ exam.passing_marks }}</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'exam_students' exam.id %}" class="btn btn-sm btn-eg-primary">Student Records</a>
+    <a href="{% url 'exam_detail' exam.id %}" class="btn btn-sm btn-outline-secondary">Exam Builder</a>
+  </div>
+</div>
+
+{# Summary KPI cards fed by SQL aggregates from get_exam_statistics_context #}
+<div class="row g-3 mb-4">
+  <div class="col-md-3 col-6">
+    <div class="eg-stat-card eg-card-upcoming">
+      <div class="small text-uppercase">Participation</div>
+      <div class="h3 fw-bold my-1">{{ attempted }} / {{ branch_students }}</div>
+      <div class="small text-muted">Absent: {{ absent }}</div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6">
+    <div class="eg-stat-card eg-card-active">
+      <div class="small text-uppercase">Pass Rate</div>
+      <div class="h3 fw-bold my-1">{{ pass_percentage }}%</div>
+      <div class="small text-muted">Passed: {{ passed }} &middot; Failed: {{ failed }}</div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6">
+    <div class="eg-stat-card eg-card-completed">
+      <div class="small text-uppercase">Average Score</div>
+      <div class="h3 fw-bold my-1">{{ average_score }}</div>
+      <div class="small text-muted">Out of {{ total_marks }}</div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6">
+    <div class="eg-stat-card eg-card-warning">
+      <div class="small text-uppercase">High / Low</div>
+      <div class="h3 fw-bold my-1">{{ highest_score }} / {{ lowest_score }}</div>
+      <div class="small text-muted">Highest / Lowest</div>
+    </div>
+  </div>
+</div>
+
+{# Chart.js canvases for Pass vs Fail doughnut and 5-band Score Distribution bar chart #}
+<div class="row g-4 mb-4">
+  <div class="col-lg-5">
+    <div class="eg-card p-4 h-100">
+      <h2 class="h6 mb-3">Pass vs Fail</h2>
+      <canvas id="passFailChart"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="eg-card p-4 h-100">
+      <h2 class="h6 mb-3">Score Distribution (5 Equal Bands)</h2>
+      <canvas id="scoreDistributionChart"></canvas>
+    </div>
+  </div>
+</div>
+
+{# Per-question accuracy table fed by `per_question_rows` #}
+<div class="eg-card p-4">
+  <h2 class="h5 mb-3">Per-Question Performance</h2>
+  {% if per_question_rows %}
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Question</th>
+            <th>Type</th>
+            <th>Answered</th>
+            <th>Correct</th>
+            <th>Wrong / Unanswered</th>
+            <th>Accuracy %</th>
+          </tr>
+        </thead>
+        <tbody>
+          {# Loop over each question summary in `per_question_rows` #}
+          {% for row in per_question_rows %}
+            <tr>
+              <td>Q{{ row.question.order }}: {{ row.question.text|truncatechars:80 }}</td>
+              <td><span class="badge bg-secondary">{{ row.question.get_question_type_display }}</span></td>
+              <td>{{ row.answered }}</td>
+              <td class="text-success fw-semibold">{{ row.correct }}</td>
+              <td class="text-danger">{{ row.wrong }}</td>
+              <td>{{ row.accuracy }}%</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="text-muted mb-0">No questions found for this exam.</p>
+  {% endif %}
+</div>
+
+{# Safely serialize `chart_payload` JSON for charts.js #}
+{{ chart_payload|json_script:"stats-chart-data" }}
+{% endblock %}
+
+{# Load Chart.js from CDN and ExamGuard's charts.js module #}
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="{% static 'js/charts.js' %}"></script>
+{% endblock %}

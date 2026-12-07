@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{# Page title for Admin Dashboard #}
+{% block title %}Admin Dashboard - ExamGuard{% endblock %}
+
+{# Top bar heading for admin portal #}
+{% block page_heading %}Admin Dashboard{% endblock %}
+
+{# Main content block displaying live database summary counts for Admin #}
+{% block content %}
+<div class="row g-3">
+  {# Pending approvals card (`pending_approvals_count`) linking directly to /manage/approvals/ #}
+  <div class="col-md-3">
+    <a class="eg-stat-card eg-card-warning" href="{% url 'admin_approvals' %}">
+      <div class="small text-uppercase fw-semibold">Pending Approvals</div>
+      <div class="display-5 fw-bold my-2">{{ pending_approvals_count }}</div>
+      <div class="small">Review pending users &rarr;</div>
+    </a>
+  </div>
+
+  {# Total users card (`total_users_count`) #}
+  <div class="col-md-3">
+    <div class="eg-stat-card eg-card-upcoming">
+      <div class="small text-uppercase fw-semibold">Total Users</div>
+      <div class="display-5 fw-bold my-2">{{ total_users_count }}</div>
+      <div class="small text-muted">Across all roles</div>
+    </div>
+  </div>
+
+  {# Active exams card (`active_exams_count`) #}
+  <div class="col-md-3">
+    <div class="eg-stat-card eg-card-active">
+      <div class="small text-uppercase fw-semibold">Active Exams</div>
+      <div class="display-5 fw-bold my-2">{{ active_exams_count }}</div>
+      <div class="small text-muted">Out of {{ total_exams_count }} total exams</div>
+    </div>
+  </div>
+
+  {# Branches card (`total_branches_count`) #}
+  <div class="col-md-3">
+    <div class="eg-stat-card eg-card-completed">
+      <div class="small text-uppercase fw-semibold">Branches</div>
+      <div class="display-5 fw-bold my-2">{{ total_branches_count }}</div>
+      <div class="small text-muted">Academic departments</div>
+    </div>
+  </div>
+</div>
+{% endblock %}

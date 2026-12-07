@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{# Page title for grading one student's written answers #}
+{% block title %}Grade {{ attempt.student.full_name }} - ExamGuard{% endblock %}
+
+{# Top bar heading for manual grading detail #}
+{% block page_heading %}Grade Written Answers{% endblock %}
+
+{# Main content block rendering written answer inputs fed by `written_rows` #}
+{% block content %}
+<div class="eg-card p-4 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div>
+      <h1 class="h4 mb-1">{{ exam.title }} &mdash; {{ attempt.student.full_name }}</h1>
+      <div class="small text-muted">
+        Current Attempt Score: <strong>{{ attempt.score|default:0 }} / {{ total_marks }}</strong>
+        {% if is_provisional %}
+          <span class="badge bg-warning text-dark">Provisional</span>
+        {% endif %}
+      </div>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="{% url 'teacher_attempt_detail' attempt.id %}" class="btn btn-sm btn-outline-secondary">Full Evidence</a>
+      <a href="{% url 'teacher_review_list' %}" class="btn btn-sm btn-outline-secondary">Back to Queue</a>
+    </div>
+  </div>
+</div>
+
+{% if written_rows %}
+  {# Manual grading POST form saving marks and comments for all written questions #}
+  <form method="post">
+    {% csrf_token %}
+    {% for row in written_rows %}
+      <div class="eg-card p-4 mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="fw-bold">Q{{ row.display_number }} ({{ row.question.get_question_type_display }})</span>
+          <span class="badge bg-light text-dark border">Max: {{ row.question.marks }} marks</span>
+        </div>
+        <p class="mb-2">{{ row.question.text|linebreaksbr }}</p>
+
+        <div class="bg-light border rounded p-3 mb-3 {% if row.question.question_type == 'code' %}font-monospace{% endif %}">
+          {% if row.answer and row.answer.text_answer %}
+            {{ row.answer.text_answer|linebreaksbr }}
+          {% else %}
+            <span class="text-muted">No response submitted by student.</span>
+          {% endif %}
+        </div>
+
+        <div class="row g-3">
+          <div class="col-md-3">
+            <label class="form-label" for="id_marks_{{ row.question.id }}">Marks (0 - {{ row.question.marks }})</label>
+            <input id="id_marks_{{ row.question.id }}"
+                   type="number"
+                   name="marks_{{ row.question.id }}"
+                   class="form-control"
+                   min="0"
+                   max="{{ row.question.marks }}"
+                   value="{% if row.answer and row.answer.marks_awarded != None %}{{ row.answer.marks_awarded }}{% endif %}"
+                   required>
+          </div>
+          <div class="col-md-9">
+            <label class="form-label" for="id_comment_{{ row.question.id }}">Teacher Comment (optional)</label>
+            <input id="id_comment_{{ row.question.id }}"
+                   type="text"
+                   name="comment_{{ row.question.id }}"
+                   class="form-control"
+                   value="{% if row.answer %}{{ row.answer.teacher_comment }}{% endif %}"
+                   placeholder="Optional feedback for student">
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+
+    <button type="submit" class="btn btn-eg-primary">Save Grades &amp; Recompute Score</button>
+  </form>
+{% else %}
+  <div class="eg-card p-4">
+    <p class="text-muted mb-0">This exam has no short-answer or code questions to grade manually.</p>
+  </div>
+{% endif %}
+{% endblock %}

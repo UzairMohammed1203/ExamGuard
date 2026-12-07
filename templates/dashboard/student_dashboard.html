@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{# Page title for Student Dashboard #}
+{% block title %}Student Dashboard - ExamGuard{% endblock %}
+
+{# Top bar heading for student portal #}
+{% block page_heading %}Student Dashboard{% endblock %}
+
+{# Main content block displaying three live database-counted exam cards #}
+{% block content %}
+<div class="row g-3">
+  {# Available card: active branch exams not yet finished (`available_count`) #}
+  <div class="col-md-4">
+    <a class="eg-stat-card eg-card-active" href="{% url 'student_exam_list' 'available' %}">
+      <div class="small text-uppercase fw-semibold">Available Now</div>
+      <div class="display-5 fw-bold my-2">{{ available_count }}</div>
+      <div class="small">Exams open to take right now &rarr;</div>
+    </a>
+  </div>
+
+  {# Upcoming card: published future branch exams (`upcoming_count`) #}
+  <div class="col-md-4">
+    <a class="eg-stat-card eg-card-upcoming" href="{% url 'student_exam_list' 'upcoming' %}">
+      <div class="small text-uppercase fw-semibold">Upcoming</div>
+      <div class="display-5 fw-bold my-2">{{ upcoming_count }}</div>
+      <div class="small">Scheduled exams opening later &rarr;</div>
+    </a>
+  </div>
+
+  {# Completed card: finished attempts or closed exam windows (`completed_count`) #}
+  <div class="col-md-4">
+    <a class="eg-stat-card eg-card-completed" href="{% url 'student_exam_list' 'completed' %}">
+      <div class="small text-uppercase fw-semibold">Completed</div>
+      <div class="display-5 fw-bold my-2">{{ completed_count }}</div>
+      <div class="small">View completed exams and results &rarr;</div>
+    </a>
+  </div>
+</div>
+{% endblock %}

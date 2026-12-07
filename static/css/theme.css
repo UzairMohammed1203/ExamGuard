@@ -1,0 +1,225 @@
+/* ==========================================================================
+   ExamGuard Theme Stylesheet
+   Defines the pastel palette, layout structure, and accessible UI defaults.
+   ========================================================================== */
+
+/* --- Color Variables (Section 13 of Build Brief) --- */
+:root {
+  --eg-bg: #F7F5FB;
+  --eg-sidebar: #E8E2F5;
+  --eg-card-upcoming: #DCEBFA;
+  --eg-card-active: #DDF3E6;
+  --eg-card-completed: #FDE9DC;
+  --eg-card-warning: #FFF4CF;
+  --eg-btn-primary: #8FA8D8;
+  --eg-btn-primary-hover: #7A96CC;
+  --eg-btn-danger: #E5A3A3;
+  --eg-btn-danger-hover: #D88C8C;
+  --eg-text: #3A3A4A;
+  --eg-border: #D9D4E6;
+  --eg-surface: #FFFFFF;
+  --eg-radius: 8px;
+}
+
+/* --- Base Typography and Page Background --- */
+body {
+  background-color: var(--eg-bg);
+  color: var(--eg-text);
+  /* System sans-serif stack keeps rendering crisp with zero external font calls */
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 1rem;
+  line-height: 1.55;
+  margin: 0;
+}
+
+/* --- App Shell: Sidebar + Main Column --- */
+.eg-shell {
+  min-height: 100vh;
+  display: flex;
+}
+
+.eg-sidebar {
+  width: 240px;
+  flex-shrink: 0;
+  background-color: var(--eg-sidebar);
+  border-right: 1px solid var(--eg-border);
+  padding: 1.25rem 1rem;
+}
+
+.eg-brand {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--eg-text);
+  text-decoration: none;
+  display: block;
+  margin-bottom: 1.25rem;
+}
+
+.eg-nav-link {
+  display: block;
+  padding: 0.55rem 0.85rem;
+  margin-bottom: 0.35rem;
+  border-radius: var(--eg-radius);
+  color: var(--eg-text);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.eg-nav-link:hover,
+.eg-nav-link.active {
+  background-color: rgba(255, 255, 255, 0.72);
+  color: var(--eg-text);
+}
+
+.eg-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.eg-topbar {
+  background-color: var(--eg-surface);
+  border-bottom: 1px solid var(--eg-border);
+  padding: 0.75rem 1.5rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.eg-content {
+  padding: 1.5rem;
+  flex: 1;
+}
+
+/* --- Cards and Surfaces (8px radius, soft border, no heavy shadows) --- */
+.eg-card {
+  background-color: var(--eg-surface);
+  border: 1px solid var(--eg-border);
+  border-radius: var(--eg-radius);
+}
+
+.eg-stat-card {
+  border: 1px solid var(--eg-border);
+  border-radius: var(--eg-radius);
+  padding: 1.25rem;
+  color: var(--eg-text);
+  text-decoration: none;
+  display: block;
+  height: 100%;
+}
+
+.eg-stat-card:hover {
+  /* Subtle border darkening instead of heavy elevation shadow */
+  border-color: #B4ADC7;
+  color: var(--eg-text);
+}
+
+.eg-card-upcoming { background-color: var(--eg-card-upcoming); }
+.eg-card-active { background-color: var(--eg-card-active); }
+.eg-card-completed { background-color: var(--eg-card-completed); }
+.eg-card-warning { background-color: var(--eg-card-warning); }
+
+/* --- Buttons (override Bootstrap primary and danger to match palette) --- */
+.btn-eg-primary {
+  background-color: var(--eg-btn-primary);
+  border-color: var(--eg-btn-primary);
+  color: #FFFFFF;
+  border-radius: var(--eg-radius);
+  font-weight: 500;
+}
+
+.btn-eg-primary:hover,
+.btn-eg-primary:focus {
+  background-color: var(--eg-btn-primary-hover);
+  border-color: var(--eg-btn-primary-hover);
+  color: #FFFFFF;
+}
+
+.btn-eg-danger {
+  background-color: var(--eg-btn-danger);
+  border-color: var(--eg-btn-danger);
+  color: var(--eg-text);
+  border-radius: var(--eg-radius);
+  font-weight: 500;
+}
+
+.btn-eg-danger:hover,
+.btn-eg-danger:focus {
+  background-color: var(--eg-btn-danger-hover);
+  border-color: var(--eg-btn-danger-hover);
+  color: var(--eg-text);
+}
+
+.btn,
+.form-control,
+.form-select,
+.alert,
+.badge {
+  border-radius: var(--eg-radius);
+}
+
+/* --- Exam Screen Specific Layout (no sidebar, distraction-free) --- */
+.eg-exam-topbar {
+  background-color: var(--eg-surface);
+  border-bottom: 1px solid var(--eg-border);
+  padding: 0.75rem 1.5rem;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.eg-timer-badge {
+  font-variant-numeric: tabular-nums;
+  font-size: 1.15rem;
+  font-weight: 700;
+  padding: 0.35rem 0.85rem;
+  background-color: var(--eg-card-warning);
+  border: 1px solid var(--eg-border);
+  border-radius: var(--eg-radius);
+}
+
+.eg-question-nav-btn {
+  min-width: 42px;
+  margin: 0.2rem;
+}
+
+.eg-question-nav-btn.answered {
+  background-color: var(--eg-card-active);
+  border-color: #9CC7AC;
+  color: var(--eg-text);
+}
+
+/* Disable text selection on question prompts when block_copy_paste is active */
+.eg-no-select {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Keep textareas editable and selectable for typing written and code answers */
+.eg-no-select textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Compact webcam preview container inside instructions and exam navigator */
+.eg-webcam-preview {
+  width: 100%;
+  max-width: 260px;
+  border-radius: var(--eg-radius);
+  border: 1px solid var(--eg-border);
+  background-color: #1F222D;
+}
+
+/* --- Responsive Sidebar Collapse on Narrow Screens --- */
+@media (max-width: 768px) {
+  .eg-shell {
+    flex-direction: column;
+  }
+  .eg-sidebar {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--eg-border);
+  }
+}

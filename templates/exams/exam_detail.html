@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+
+{# Page title showing the exam's title from `exam` #}
+{% block title %}{{ exam.title }} - Builder - ExamGuard{% endblock %}
+
+{# Top bar heading for the exam builder #}
+{% block page_heading %}Exam Builder{% endblock %}
+
+{# Main content block displaying exam metadata, question list, and add-question form #}
+{% block content %}
+<div class="eg-card p-4 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+    <div>
+      <h1 class="h4 mb-1">{{ exam.title }}</h1>
+      <div class="text-muted small mb-2">
+        Branch: <strong>{{ exam.branch.code }}</strong> &middot;
+        Status: <span class="badge bg-secondary text-uppercase">{{ exam.status }}</span> &middot;
+        Duration: {{ exam.duration_minutes }} min &middot;
+        Total Marks: <strong>{{ exam.total_marks }}</strong> &middot;
+        Passing: {{ exam.passing_marks }}
+      </div>
+      <div class="small text-muted">
+        Window: {{ exam.start_time|date:"d M Y H:i" }} to {{ exam.end_time|date:"d M Y H:i" }}
+      </div>
+    </div>
+
+    {# Teacher action buttons shown depending on publish and editability state #}
+    <div class="d-flex flex-wrap gap-2">
+      <a href="{% url 'exam_stats' exam.id %}" class="btn btn-sm btn-outline-secondary">Statistics</a>
+      <a href="{% url 'exam_students' exam.id %}" class="btn btn-sm btn-outline-secondary">Student Records</a>
+      {% if editable %}
+        <a href="{% url 'exam_edit' exam.id %}" class="btn btn-sm btn-outline-secondary">Edit Details</a>
+      {% endif %}
+      {% if not exam.is_published and not exam.is_cancelled %}
+        <form method="post" action="{% url 'exam_publish' exam.id %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-sm btn-eg-primary">Publish Exam</button>
+        </form>
+      {% endif %}
+      {% if editable %}
+        <form method="post" action="{% url 'exam_delete' exam.id %}"
+              onsubmit="return confirm('Delete this exam and all its questions?');">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-sm btn-eg-danger">Delete Exam</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if not editable %}
+    <div class="alert alert-warning mt-3 mb-0 py-2 small">
+      Editing is locked because student attempts already exist or the exam is cancelled.
+    </div>
+  {% endif %}
+</div>
+
+<div class="row g-4">
+  {# Left column: existing questions list fed by `questions` #}
+  <div class="col-lg-7">
+    <div class="eg-card p-4">
+      <h2 class="h5 mb-3">Questions ({{ questions|length }})</h2>
+      {% if questions %}
+        {% for q in questions %}
+          <div class="border rounded p-3 mb-3">
+            <div class="d-flex justify-content-between align-items-start">
+              <div>
+                <span class="badge bg-light text-dark border me-1">Q{{ q.order }}</span>
+                <span class="badge bg-secondary me-1">{{ q.get_question_type_display }}</span>
+                <span class="badge bg-info text-dark">{{ q.marks }} marks</span>
+              </div>
+              {% if editable %}
+                <form method="post" action="{% url 'question_delete' exam.id q.id %}">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-eg-danger">Remove</button>
+                </form>
+              {% endif %}
+            </div>
+            <p class="mt-2 mb-2">{{ q.text }}</p>
+
+            {# Render 4 options for MCQ questions, highlighting the correct choice #}
+            {% if q.question_type == 'mcq' %}
+              <ul class="list-unstyled small mb-0">
+                {% for opt in q.options.all %}
+                  <li class="{% if opt.is_correct %}fw-bold text-success{% endif %}">
+                    &bull; {{ opt.text }} {% if opt.is_correct %}(Correct){% endif %}
+                  </li>
+                {% endfor %}
+              </ul>
+            {% elif q.question_type == 'code' and q.sample_input or q.expected_output %}
+              <div class="small text-muted">
+                {% if q.sample_input %}<div>Sample Input: <code>{{ q.sample_input }}</code></div>{% endif %}
+                {% if q.expected_output %}<div>Expected Output: <code>{{ q.expected_output }}</code></div>{% endif %}
+              </div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      {% else %}
+        <p class="text-muted mb-0">No questions added yet. Add at least one question before publishing.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {# Right column: Add Question form fed by QuestionForm (`question_form`) #}
+  <div class="col-lg-5">
+    <div class="eg-card p-4">
+      <h2 class="h5 mb-3">Add Question</h2>
+      {% if editable %}
+        <form method="post" novalidate>
+          {% csrf_token %}
+          {% if question_form.non_field_errors %}
+            <div class="alert alert-danger py-2">{{ question_form.non_field_errors }}</div>
+          {% endif %}
+
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label" for="{{ question_form.question_type.id_for_label }}">Type</label>
+              {{ question_form.question_type }}
+            </div>
+            <div class="col-3">
+              <label class="form-label" for="{{ question_form.order.id_for_label }}">Order</label>
+              {{ question_form.order }}
+            </div>
+            <div class="col-3">
+              <label class="form-label" for="{{ question_form.marks.id_for_label }}">Marks</label>
+              {{ question_form.marks }}
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label" for="{{ question_form.text.id_for_label }}">Question Text</label>
+            {{ question_form.text }}
+          </div>
+
+          {# MCQ options block toggled visible only when question_type == 'mcq' #}
+          <div id="mcq-fields-group">
+            <div class="mb-2"><label class="form-label">Option 1</label>{{ question_form.option_1 }}</div>
+            <div class="mb-2"><label class="form-label">Option 2</label>{{ question_form.option_2 }}</div>
+            <div class="mb-2"><label class="form-label">Option 3</label>{{ question_form.option_3 }}</div>
+            <div class="mb-2"><label class="form-label">Option 4</label>{{ question_form.option_4 }}</div>
+            <div class="mb-3"><label class="form-label">Correct Option</label>{{ question_form.correct_option }}</div>
+          </div>
+
+          {# Code sample I/O block toggled visible only when question_type == 'code' #}
+          <div id="code-fields-group">
+            <div class="mb-2"><label class="form-label">Sample Input (optional)</label>{{ question_form.sample_input }}</div>
+            <div class="mb-3"><label class="form-label">Expected Output (optional)</label>{{ question_form.expected_output }}</div>
+          </div>
+
+          <button type="submit" class="btn btn-eg-primary w-100">Add Question</button>
+        </form>
+      {% else %}
+        <p class="text-muted mb-0">This exam cannot accept new questions.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{# Script toggling MCQ options vs Code sample I/O fields inside the builder form #}
+{% block extra_js %}
+<script>
+  (function () {
+    // Locate the question type selector and the two conditional field wrappers.
+    const typeSelect = document.getElementById("id_question_type");
+    const mcqGroup = document.getElementById("mcq-fields-group");
+    const codeGroup = document.getElementById("code-fields-group");
+    if (!typeSelect) {
+      return;
+    }
+
+    // Show only the inputs relevant to the selected question type.
+    function syncQuestionFields() {
+      const selected = typeSelect.value;
+      if (mcqGroup) {
+        mcqGroup.style.display = selected === "mcq" ? "" : "none";
+      }
+      if (codeGroup) {
+        codeGroup.style.display = selected === "code" ? "" : "none";
+      }
+    }
+
+    // Sync immediately on page load and on every dropdown change.
+    syncQuestionFields();
+    typeSelect.addEventListener("change", syncQuestionFields);
+  })();
+</script>
+{% endblock %}

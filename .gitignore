@@ -1,0 +1,24 @@
+# Python bytecode and virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Local environment secrets and SQLite database
+.env
+db.sqlite3
+db.sqlite3-journal
+
+# User-uploaded media such as webcam snapshots
+media/
+
+# Collected static files for production
+staticfiles/
+
+# IDE and OS metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{# Page title switching between Create Exam and Edit Exam using `is_edit` #}
+{% block title %}{% if is_edit %}Edit Exam{% else %}Create Exam{% endif %} - ExamGuard{% endblock %}
+
+{# Top bar heading for the teacher exam form #}
+{% block page_heading %}{% if is_edit %}Edit Exam{% else %}Create New Exam{% endif %}{% endblock %}
+
+{# Main content block rendering ExamForm (`form`) with schedule and cheating rules #}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-9">
+    <div class="eg-card p-4">
+      <h1 class="h4 mb-3">{% if is_edit %}Edit Exam Details & Rules{% else %}Create Exam{% endif %}</h1>
+
+      {# Exam creation/editing form fed by ExamForm (`form`) #}
+      <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <div class="row g-3">
+          <div class="col-md-8">
+            <label class="form-label" for="{{ form.title.id_for_label }}">Title</label>
+            {{ form.title }}
+            {% if form.title.errors %}<div class="text-danger small mt-1">{{ form.title.errors|striptags }}</div>{% endif %}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="{{ form.branch.id_for_label }}">Branch</label>
+            {{ form.branch }}
+            {% if form.branch.errors %}<div class="text-danger small mt-1">{{ form.branch.errors|striptags }}</div>{% endif %}
+          </div>
+          <div class="col-12">
+            <label class="form-label" for="{{ form.description.id_for_label }}">Description / Instructions</label>
+            {{ form.description }}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="{{ form.start_time.id_for_label }}">Start Time</label>
+            {{ form.start_time }}
+            {% if form.start_time.errors %}<div class="text-danger small mt-1">{{ form.start_time.errors|striptags }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="{{ form.end_time.id_for_label }}">End Time</label>
+            {{ form.end_time }}
+            {% if form.end_time.errors %}<div class="text-danger small mt-1">{{ form.end_time.errors|striptags }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="{{ form.duration_minutes.id_for_label }}">Duration (minutes)</label>
+            {{ form.duration_minutes }}
+            {% if form.duration_minutes.errors %}<div class="text-danger small mt-1">{{ form.duration_minutes.errors|striptags }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="{{ form.passing_marks.id_for_label }}">Passing Marks</label>
+            {{ form.passing_marks }}
+            {% if form.passing_marks.errors %}<div class="text-danger small mt-1">{{ form.passing_marks.errors|striptags }}</div>{% endif %}
+          </div>
+        </div>
+
+        <hr class="my-4">
+        <h2 class="h6 mb-3">Anti-Cheating Rules (applied when a student starts)</h2>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <div class="form-check">
+              {{ form.require_camera }}
+              <label class="form-check-label" for="{{ form.require_camera.id_for_label }}">Require Webcam</label>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="form-check">
+              {{ form.require_fullscreen }}
+              <label class="form-check-label" for="{{ form.require_fullscreen.id_for_label }}">Require Fullscreen</label>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="form-check">
+              {{ form.block_copy_paste }}
+              <label class="form-check-label" for="{{ form.block_copy_paste.id_for_label }}">Block Copy/Paste &amp; Right-Click</label>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="form-check">
+              {{ form.shuffle_questions }}
+              <label class="form-check-label" for="{{ form.shuffle_questions.id_for_label }}">Shuffle Questions</label>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="form-check">
+              {{ form.shuffle_options }}
+              <label class="form-check-label" for="{{ form.shuffle_options.id_for_label }}">Shuffle MCQ Options</label>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="{{ form.max_violations.id_for_label }}">Max Violations Before Auto-Submit</label>
+            {{ form.max_violations }}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="{{ form.snapshot_interval_seconds.id_for_label }}">Snapshot Interval (seconds)</label>
+            {{ form.snapshot_interval_seconds }}
+          </div>
+        </div>
+
+        <div class="d-flex gap-2 mt-4">
+          <button type="submit" class="btn btn-eg-primary">{% if is_edit %}Save Changes{% else %}Create Draft Exam{% endif %}</button>
+          {% if is_edit and exam %}
+            <a href="{% url 'exam_detail' exam.id %}" class="btn btn-outline-secondary">Cancel</a>
+          {% else %}
+            <a href="{% url 'teacher_dashboard' %}" class="btn btn-outline-secondary">Cancel</a>
+          {% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+
+{# Page title for teacher attempt detail & proctoring evidence #}
+{% block title %}Attempt Detail - {{ attempt.student.full_name }} - ExamGuard{% endblock %}
+
+{# Top bar heading for attempt inspection #}
+{% block page_heading %}Attempt Evidence &amp; Answers{% endblock %}
+
+{# Main content block showing summary, answers, violation log, and snapshot gallery #}
+{% block content %}
+<div class="eg-card p-4 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div>
+      <h1 class="h4 mb-1">{{ attempt.student.full_name }} ({{ attempt.student.enrollment_no|default:attempt.student.email }})</h1>
+      <div class="small text-muted">
+        Exam: <strong>{{ exam.title }}</strong> &middot;
+        Status: <span class="badge bg-secondary">{{ attempt.get_status_display }}</span> &middot;
+        Score: <strong>{{ current_score }} / {{ total_marks }}</strong>
+        {% if is_provisional %}
+          <span class="badge bg-warning text-dark">Provisional</span>
+        {% endif %}
+      </div>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="{% url 'teacher_review_detail' attempt.id %}" class="btn btn-sm btn-eg-primary">Grade Written Answers</a>
+      <a href="{% url 'exam_students' exam.id %}" class="btn btn-sm btn-outline-secondary">Back to Records</a>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  {# Violation timeline fed by `violations` #}
+  <div class="col-lg-5">
+    <div class="eg-card p-4 h-100">
+      <h2 class="h5 mb-3">Violation Log ({{ violations|length }})</h2>
+      {% if violations %}
+        <ul class="list-group list-group-flush">
+          {% for v in violations %}
+            <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+              <span>{{ v.get_type_display }}</span>
+              <span class="small text-muted">{{ v.timestamp|date:"d M Y H:i:s" }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-muted mb-0">No violations recorded during this attempt.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {# Webcam snapshot gallery fed by `snapshots` #}
+  <div class="col-lg-7">
+    <div class="eg-card p-4 h-100">
+      <h2 class="h5 mb-3">Webcam Snapshots ({{ snapshots|length }})</h2>
+      {% if snapshots %}
+        <div class="row g-3">
+          {% for snap in snapshots %}
+            <div class="col-sm-6 col-md-4">
+              <div class="border rounded p-2 text-center bg-light">
+                <img src="{{ snap.image.url }}" alt="Snapshot at {{ snap.taken_at|date:'H:i:s' }}" class="img-fluid rounded mb-1">
+                <div class="small text-muted">{{ snap.taken_at|date:"d M H:i:s" }}</div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-muted mb-0">No webcam snapshots captured for this attempt.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{# Per-question answers and correct answers fed by `review_rows` #}
+<div class="eg-card p-4">
+  <h2 class="h5 mb-3">Submitted Answers</h2>
+  {% for row in review_rows %}
+    <div class="border rounded p-3 mb-3">
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <span class="fw-semibold">Q{{ row.display_number }} ({{ row.question.get_question_type_display }})</span>
+        <span class="badge bg-light text-dark border">
+          {% if row.answer and row.answer.marks_awarded != None %}
+            {{ row.answer.marks_awarded }} / {{ row.question.marks }} marks
+          {% else %}
+            Ungraded / {{ row.question.marks }} marks
+          {% endif %}
+        </span>
+      </div>
+      <p class="mb-2">{{ row.question.text|linebreaksbr }}</p>
+
+      {% if row.question.question_type == 'mcq' %}
+        <div class="small">
+          <div>
+            <strong>Student choice:</strong>
+            {% if row.answer and row.answer.selected_option %}
+              {{ row.answer.selected_option.text }}
+            {% else %}
+              <span class="text-muted">Unanswered</span>
+            {% endif %}
+          </div>
+          {% if row.correct_option %}
+            <div class="text-success"><strong>Correct answer:</strong> {{ row.correct_option.text }}</div>
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="small bg-light border rounded p-2 {% if row.question.question_type == 'code' %}font-monospace{% endif %}">
+          {% if row.answer and row.answer.text_answer %}
+            {{ row.answer.text_answer|linebreaksbr }}
+          {% else %}
+            <span class="text-muted">No written answer submitted.</span>
+          {% endif %}
+        </div>
+        {% if row.answer and row.answer.teacher_comment %}
+          <div class="small text-muted mt-2"><strong>Comment:</strong> {{ row.answer.teacher_comment }}</div>
+        {% endif %}
+      {% endif %}
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,156 @@
+{% extends "base_exam.html" %}
+{% load static %}
+
+{# Page title for the distraction-free exam screen #}
+{% block title %}{{ exam.title }} - ExamGuard{% endblock %}
+
+{# Left header inside base_exam.html showing exam title and autosave badge #}
+{% block exam_header %}
+<div class="d-flex align-items-center gap-3">
+  <span class="fw-bold">{{ exam.title }}</span>
+  <span id="autosave-status" class="badge bg-light text-dark border">Ready</span>
+</div>
+{% endblock %}
+
+{# Right header controls showing server countdown timer and Submit Exam button #}
+{% block exam_controls %}
+<div class="eg-timer-badge">
+  Time Left: <span id="exam-timer-display">--:--</span>
+</div>
+<button id="submit-exam-btn" type="button" class="btn btn-eg-primary">Submit Exam</button>
+{% endblock %}
+
+{# Main exam body: questions column on the left and question navigator on the right #}
+{% block content %}
+{# Hidden configuration element read by exam_timer.js, autosave.js, proctor.js, and webcam.js #}
+<div id="exam-config"
+     data-seconds-left="{{ seconds_left }}"
+     data-time-url="{% url 'attempt_time' attempt.id %}"
+     data-autosave-url="{% url 'attempt_autosave' attempt.id %}"
+     data-violation-url="{% url 'attempt_violation' attempt.id %}"
+     data-snapshot-url="{% url 'attempt_snapshot' attempt.id %}"
+     data-submit-url="{% url 'attempt_submit' attempt.id %}"
+     data-result-url="{% url 'attempt_result' attempt.id %}"
+     data-require-camera="{{ exam.require_camera|yesno:'true,false' }}"
+     data-require-fullscreen="{{ exam.require_fullscreen|yesno:'true,false' }}"
+     data-block-copy-paste="{{ exam.block_copy_paste|yesno:'true,false' }}"
+     data-snapshot-interval="{{ exam.snapshot_interval_seconds }}"
+     data-csrf-token="{{ csrf_token }}">
+</div>
+
+{# Fullscreen prompt banner shown when fullscreen is required and not yet active #}
+{% if exam.require_fullscreen %}
+  <div id="fullscreen-required-banner" class="alert alert-warning d-flex justify-content-between align-items-center mb-3">
+    <span>Fullscreen mode is required for this exam.</span>
+    <button id="enter-fullscreen-btn" type="button" class="btn btn-sm btn-eg-primary">Enter Fullscreen</button>
+  </div>
+{% endif %}
+
+<div class="row g-4">
+  {# Left column: ordered question cards fed by `ordered_questions` #}
+  <div id="exam-questions-column" class="col-lg-9">
+    {% for item in ordered_questions %}
+      <div class="eg-card p-4 mb-3" id="question-card-{{ item.question.id }}">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="fw-bold">Question {{ item.display_number }}</span>
+          <span class="badge bg-light text-dark border">{{ item.question.marks }} marks</span>
+        </div>
+        <p class="mb-3">{{ item.question.text|linebreaksbr }}</p>
+
+        {# Render 4 radio options for MCQ, monospace textarea for code, or plain textarea for short #}
+        {% if item.question.question_type == 'mcq' %}
+          <div class="d-flex flex-column gap-2">
+            {% for opt in item.options %}
+              <label class="form-check border rounded p-2 px-3 d-flex align-items-center gap-2 mb-0">
+                <input class="form-check-input eg-mcq-option m-0"
+                       type="radio"
+                       name="question_{{ item.question.id }}"
+                       value="{{ opt.id }}"
+                       data-question-id="{{ item.question.id }}"
+                       {% if item.answer and item.answer.selected_option_id == opt.id %}checked{% endif %}>
+                <span>{{ opt.text }}</span>
+              </label>
+            {% endfor %}
+          </div>
+        {% elif item.question.question_type == 'code' %}
+          {# Show optional sample input/output hints for code questions #}
+          {% if item.question.sample_input or item.question.expected_output %}
+            <div class="bg-light border rounded p-2 small mb-2">
+              {% if item.question.sample_input %}<div><strong>Sample Input:</strong> <code>{{ item.question.sample_input }}</code></div>{% endif %}
+              {% if item.question.expected_output %}<div><strong>Expected Output:</strong> <code>{{ item.question.expected_output }}</code></div>{% endif %}
+            </div>
+          {% endif %}
+          <textarea class="form-control font-monospace eg-text-answer"
+                    rows="7"
+                    data-question-id="{{ item.question.id }}"
+                    placeholder="Write your code here...">{% if item.answer %}{{ item.answer.text_answer }}{% endif %}</textarea>
+        {% else %}
+          <textarea class="form-control eg-text-answer"
+                    rows="4"
+                    data-question-id="{{ item.question.id }}"
+                    placeholder="Write your answer here...">{% if item.answer %}{{ item.answer.text_answer }}{% endif %}</textarea>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+
+  {# Right column: sticky question navigator powered by `ordered_questions` #}
+  <div class="col-lg-3">
+    <div class="eg-card p-3 sticky-top" style="top: 80px;">
+      <h2 class="h6 mb-2">Question Navigator</h2>
+      <p class="text-muted small mb-2">Green buttons have a saved answer.</p>
+      <div class="d-flex flex-wrap">
+        {% for item in ordered_questions %}
+          <button type="button"
+                  class="btn btn-sm btn-outline-secondary eg-question-nav-btn {% if item.answer and item.answer.selected_option_id or item.answer and item.answer.text_answer %}answered{% endif %}"
+                  data-question-id="{{ item.question.id }}"
+                  data-target-id="question-card-{{ item.question.id }}">
+            {{ item.display_number }}
+          </button>
+        {% endfor %}
+      </div>
+
+      {# Compact live webcam preview and hidden capture canvas when `exam.require_camera` is True #}
+      {% if exam.require_camera %}
+        <hr class="my-3">
+        <div class="small fw-semibold mb-1">Proctoring Camera</div>
+        <video id="exam-webcam-video" class="eg-webcam-preview" autoplay muted playsinline></video>
+        <canvas id="exam-webcam-canvas" class="d-none"></canvas>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{# Bootstrap warning modal shown by proctor.js whenever a violation is recorded below limit #}
+<div class="modal fade" id="violation-warning-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header bg-warning-subtle">
+        <h5 class="modal-title">Proctoring Warning</h5>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2">
+          Violation detected: <strong id="violation-type-label">Rule violation</strong>.
+        </p>
+        <p class="mb-0">
+          Remaining warnings before your exam is automatically submitted:
+          <strong id="violation-remaining-count">0</strong>.
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button id="return-to-exam-btn" type="button" class="btn btn-eg-primary" data-bs-dismiss="modal">
+          Return to Exam
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{# Load timer, autosave, proctor, and webcam ES6 modules #}
+{% block extra_js %}
+<script src="{% static 'js/exam_timer.js' %}"></script>
+<script src="{% static 'js/autosave.js' %}"></script>
+<script src="{% static 'js/proctor.js' %}"></script>
+<script src="{% static 'js/webcam.js' %}"></script>
+{% endblock %}

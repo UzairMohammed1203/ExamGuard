@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{# Page title block for user profile editing #}
+{% block title %}Profile - ExamGuard{% endblock %}
+
+{# Top bar heading for profile page #}
+{% block page_heading %}My Profile{% endblock %}
+
+{# Main content block rendering read-only identity info and editable ProfileForm #}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-6">
+    <div class="eg-card p-4">
+      <h1 class="h4 mb-3">Profile Settings</h1>
+
+      {# Read-only account metadata from request.user #}
+      <div class="mb-3">
+        <label class="form-label text-muted small">Email (Read-Only)</label>
+        <input type="text" class="form-control" value="{{ request.user.email }}" readonly disabled>
+      </div>
+      <div class="mb-3">
+        <label class="form-label text-muted small">Role (Read-Only)</label>
+        <input type="text" class="form-control" value="{{ request.user.get_role_display }}" readonly disabled>
+      </div>
+      {# Show branch and enrollment number when applicable to the user's role #}
+      {% if request.user.branch %}
+        <div class="mb-3">
+          <label class="form-label text-muted small">Branch</label>
+          <input type="text" class="form-control" value="{{ request.user.branch }}" readonly disabled>
+        </div>
+      {% endif %}
+      {% if request.user.role == 'student' %}
+        <div class="mb-3">
+          <label class="form-label text-muted small">Enrollment No</label>
+          <input type="text" class="form-control" value="{{ request.user.enrollment_no }}" readonly disabled>
+        </div>
+      {% endif %}
+
+      {# Editable profile form fed by ProfileForm (`form`) #}
+      <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+          <div class="mb-3">
+            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}
+              <div class="text-danger small mt-1">{{ field.errors|striptags }}</div>
+            {% endif %}
+          </div>
+        {% endfor %}
+        <button type="submit" class="btn btn-eg-primary">Save Changes</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

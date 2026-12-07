@@ -1,0 +1,93 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  {# Page title block overridden by child templates #}
+  <title>{% block title %}ExamGuard{% endblock %}</title>
+  {# Bootstrap 5 CSS from CDN for responsive grid and clean form components #}
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  {# Project theme CSS defining pastel palette variables and layout rules #}
+  <link href="{% static 'css/theme.css' %}" rel="stylesheet">
+</head>
+<body>
+  <div class="eg-shell">
+    {# Left role-based sidebar shown only when the user is authenticated #}
+    {% if request.user.is_authenticated %}
+      <aside class="eg-sidebar">
+        <a class="eg-brand" href="{% url 'home' %}">ExamGuard</a>
+        <div class="small text-muted mb-3">
+          {{ request.user.get_role_display }}
+          {% if request.user.branch %} &middot; {{ request.user.branch.code }}{% endif %}
+        </div>
+
+        {# Navigation links tailored to the logged-in user's role #}
+        <nav>
+          {% if request.user.role == 'student' %}
+            <a class="eg-nav-link" href="{% url 'student_dashboard' %}">Dashboard</a>
+            <a class="eg-nav-link" href="{% url 'student_exam_list' 'available' %}">Available Exams</a>
+            <a class="eg-nav-link" href="{% url 'student_exam_list' 'upcoming' %}">Upcoming Exams</a>
+            <a class="eg-nav-link" href="{% url 'student_exam_list' 'completed' %}">Completed Exams</a>
+          {% elif request.user.role == 'teacher' %}
+            <a class="eg-nav-link" href="{% url 'teacher_dashboard' %}">Dashboard</a>
+            <a class="eg-nav-link" href="{% url 'exam_create' %}">Create Exam</a>
+            <a class="eg-nav-link" href="{% url 'teacher_exam_list' 'active' %}">Active Exams</a>
+            <a class="eg-nav-link" href="{% url 'teacher_exam_list' 'upcoming' %}">Upcoming Exams</a>
+            <a class="eg-nav-link" href="{% url 'teacher_exam_list' 'completed' %}">Completed Exams</a>
+            <a class="eg-nav-link" href="{% url 'teacher_exam_list' 'draft' %}">Draft Exams</a>
+            <a class="eg-nav-link" href="{% url 'teacher_review_list' %}">Grade Written Answers</a>
+          {% elif request.user.role == 'admin' %}
+            <a class="eg-nav-link" href="{% url 'admin_dashboard' %}">Dashboard</a>
+            <a class="eg-nav-link" href="{% url 'admin_approvals' %}">Pending Approvals</a>
+            <a class="eg-nav-link" href="/admin/">Django Admin</a>
+          {% endif %}
+          <hr class="my-3">
+          <a class="eg-nav-link" href="{% url 'profile' %}">Profile</a>
+        </nav>
+      </aside>
+    {% endif %}
+
+    <div class="eg-main">
+      {# Top bar displaying the current user's name, profile shortcut, and logout button #}
+      {% if request.user.is_authenticated %}
+        <header class="eg-topbar">
+          <div class="fw-semibold">
+            {% block page_heading %}ExamGuard{% endblock %}
+          </div>
+          <div class="d-flex align-items-center gap-3">
+            <span class="small">{{ request.user.full_name|default:request.user.email }}</span>
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'profile' %}">Profile</a>
+            <form method="post" action="{% url 'logout' %}" class="m-0">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm btn-eg-danger">Logout</button>
+            </form>
+          </div>
+        </header>
+      {% endif %}
+
+      <main class="eg-content">
+        {# Django messages framework banners for success, warning, and error feedback #}
+        {% if messages %}
+          <div class="mb-3">
+            {% for message in messages %}
+              <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        {# Main page content supplied by each template #}
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  {# Bootstrap 5 bundle for dismissible alerts and modals #}
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  {# Optional per-page JavaScript block #}
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

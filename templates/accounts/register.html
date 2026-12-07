@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+
+{# Page title block for user registration #}
+{% block title %}Register - ExamGuard{% endblock %}
+
+{# Main content block rendering the teacher/student registration card #}
+{% block content %}
+<div class="row justify-content-center mt-3">
+  <div class="col-md-7 col-lg-6">
+    <div class="eg-card p-4">
+      <h1 class="h4 mb-1">Create an Account</h1>
+      <p class="text-muted small mb-4">New accounts require administrator approval before you can log in.</p>
+
+      {# Registration form fed by RegisterForm (`form`) from accounts.views.register_view #}
+      <form method="post" novalidate>
+        {% csrf_token %}
+
+        {# Non-field errors returned by form validation or register_user service #}
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label" for="{{ form.full_name.id_for_label }}">Full Name</label>
+            {{ form.full_name }}
+            {% if form.full_name.errors %}<div class="text-danger small mt-1">{{ form.full_name.errors|striptags }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="{{ form.email.id_for_label }}">Email</label>
+            {{ form.email }}
+            {% if form.email.errors %}<div class="text-danger small mt-1">{{ form.email.errors|striptags }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="{{ form.role.id_for_label }}">Role</label>
+            {{ form.role }}
+            {% if form.role.errors %}<div class="text-danger small mt-1">{{ form.role.errors|striptags }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="{{ form.branch.id_for_label }}">Branch</label>
+            {{ form.branch }}
+            {% if form.branch.errors %}<div class="text-danger small mt-1">{{ form.branch.errors|striptags }}</div>{% endif %}
+          </div>
+
+          {# Student-only fields shown/hidden cleanly by JavaScript based on role dropdown #}
+          <div class="col-md-6 student-only-field">
+            <label class="form-label" for="{{ form.enrollment_no.id_for_label }}">Enrollment No</label>
+            {{ form.enrollment_no }}
+            {% if form.enrollment_no.errors %}<div class="text-danger small mt-1">{{ form.enrollment_no.errors|striptags }}</div>{% endif %}
+          </div>
+          <div class="col-md-6 student-only-field">
+            <label class="form-label" for="{{ form.semester.id_for_label }}">Semester</label>
+            {{ form.semester }}
+            {% if form.semester.errors %}<div class="text-danger small mt-1">{{ form.semester.errors|striptags }}</div>{% endif %}
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label" for="{{ form.password.id_for_label }}">Password</label>
+            {{ form.password }}
+            {% if form.password.errors %}<div class="text-danger small mt-1">{{ form.password.errors|striptags }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="{{ form.confirm_password.id_for_label }}">Confirm Password</label>
+            {{ form.confirm_password }}
+            {% if form.confirm_password.errors %}<div class="text-danger small mt-1">{{ form.confirm_password.errors|striptags }}</div>{% endif %}
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-eg-primary w-100 mt-4">Register</button>
+      </form>
+
+      <hr class="my-3">
+      <div class="text-center small">
+        Already approved? <a href="{% url 'login' %}">Back to Login</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{# Script toggling student-only fields when role changes between Student and Teacher #}
+{% block extra_js %}
+<script>
+  (function () {
+    // Locate the role select box and all student-only field containers.
+    const roleSelect = document.getElementById("id_role");
+    const studentFields = document.querySelectorAll(".student-only-field");
+    if (!roleSelect) {
+      return;
+    }
+
+    // Show enrollment number and semester only when 'student' is selected.
+    function syncStudentFields() {
+      const isStudent = roleSelect.value === "student";
+      studentFields.forEach(function (el) {
+        el.style.display = isStudent ? "" : "none";
+      });
+    }
+
+    // Run once on initial render and again whenever the user changes the role dropdown.
+    syncStudentFields();
+    roleSelect.addEventListener("change", syncStudentFields);
+  })();
+</script>
+{% endblock %}

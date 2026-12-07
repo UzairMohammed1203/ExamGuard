@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{# Page title for Teacher Dashboard #}
+{% block title %}Teacher Dashboard - ExamGuard{% endblock %}
+
+{# Top bar heading for teacher portal #}
+{% block page_heading %}Teacher Dashboard{% endblock %}
+
+{# Main content block displaying teacher exam summary cards and Create Exam CTA #}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h4 mb-0">My Exams</h1>
+  <a href="{% url 'exam_create' %}" class="btn btn-eg-primary">+ Create Exam</a>
+</div>
+
+<div class="row g-3">
+  {# Active exams card (`active_count`) #}
+  <div class="col-md-3">
+    <a class="eg-stat-card eg-card-active" href="{% url 'teacher_exam_list' 'active' %}">
+      <div class="small text-uppercase fw-semibold">Active</div>
+      <div class="display-5 fw-bold my-2">{{ active_count }}</div>
+      <div class="small">View active exams &rarr;</div>
+    </a>
+  </div>
+
+  {# Upcoming scheduled exams card (`upcoming_count`) #}
+  <div class="col-md-3">
+    <a class="eg-stat-card eg-card-upcoming" href="{% url 'teacher_exam_list' 'upcoming' %}">
+      <div class="small text-uppercase fw-semibold">Upcoming</div>
+      <div class="display-5 fw-bold my-2">{{ upcoming_count }}</div>
+      <div class="small">View upcoming exams &rarr;</div>
+    </a>
+  </div>
+
+  {# Completed exams card (`completed_count`) #}
+  <div class="col-md-3">
+    <a class="eg-stat-card eg-card-completed" href="{% url 'teacher_exam_list' 'completed' %}">
+      <div class="small text-uppercase fw-semibold">Completed</div>
+      <div class="display-5 fw-bold my-2">{{ completed_count }}</div>
+      <div class="small">View completed exams &rarr;</div>
+    </a>
+  </div>
+
+  {# Draft exams card (`draft_count`) #}
+  <div class="col-md-3">
+    <a class="eg-stat-card eg-card-warning" href="{% url 'teacher_exam_list' 'draft' %}">
+      <div class="small text-uppercase fw-semibold">Drafts</div>
+      <div class="display-5 fw-bold my-2">{{ draft_count }}</div>
+      <div class="small">Continue building drafts &rarr;</div>
+    </a>
+  </div>
+</div>
+{% endblock %}
