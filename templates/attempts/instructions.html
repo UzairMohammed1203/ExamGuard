@@ -36,6 +36,17 @@
         <li>Answers autosave as you work and are rejected once your deadline passes.</li>
         <li>Maximum allowed violations: <strong>{{ exam.max_violations }}</strong>. Earlier violations show a warning; violation #{{ exam.max_violations }} ends and submits your exam automatically.</li>
         <li>Webcam required: <strong>{% if exam.require_camera %}Yes{% else %}No{% endif %}</strong></li>
+        <li>
+          Webcam snapshots:
+          {# Inform the student plainly whether snapshots will be taken #}
+          {% if exam.snapshot_mode == 'off' %}
+            <strong>Not taken during this exam.</strong>
+          {% elif exam.snapshot_mode == 'on_violation' %}
+            <strong>Taken at exam start and whenever a violation is recorded (max {{ exam.max_snapshots_per_attempt }}).</strong>
+          {% else %}
+            <strong>Taken periodically every {{ exam.snapshot_interval_seconds }} seconds (max {{ exam.max_snapshots_per_attempt }}).</strong>
+          {% endif %}
+        </li>
         <li>Fullscreen required: <strong>{% if exam.require_fullscreen %}Yes{% else %}No{% endif %}</strong></li>
         <li>Copy/paste and right-click blocked: <strong>{% if exam.block_copy_paste %}Yes{% else %}No{% endif %}</strong></li>
       </ul>

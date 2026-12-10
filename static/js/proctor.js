@@ -1,8 +1,9 @@
 /**
  * proctor.js
  * Detects browser anti-cheating events (tab/window switch, fullscreen exit,
- * copy/paste/right-click), debounces repeats, reports them to the server,
- * and shows the warning modal or redirects on auto-submit termination.
+ * copy/paste/right-click), blocks questions with an overlay when fullscreen
+ * is required and inactive (reporting a violation if still not fullscreen after 10s),
+ * debounces repeats, and shows the warning modal or redirects on auto-submit.
  */
 
 (function () {
@@ -19,47 +20,92 @@
   const resultUrl = configEl.dataset.resultUrl;
   const csrfToken = configEl.dataset.csrfToken;
 
-  // Locate the Bootstrap warning modal, remaining-chances label, and fullscreen prompt elements.
+  // Locate the Bootstrap warning modal, remaining-chances label, and blocking fullscreen overlay.
   const modalEl = document.getElementById("violation-warning-modal");
   const remainingEl = document.getElementById("violation-remaining-count");
   const typeLabelEl = document.getElementById("violation-type-label");
   const returnBtn = document.getElementById("return-to-exam-btn");
-  const fullscreenOverlay = document.getElementById("fullscreen-required-banner");
+  const fullscreenOverlay = document.getElementById("fullscreen-blocking-overlay");
   const enterFullscreenBtn = document.getElementById("enter-fullscreen-btn");
 
   // Track last event timestamp (ms) per violation type for 2-second client debounce.
   const lastReportedAt = new Map();
   // Guard flag preventing duplicate redirects once termination starts.
   let isTerminated = false;
-  // Arm fullscreen exit detection only after the browser actually enters fullscreen once.
+  // Arm immediate exit detection once fullscreen has been entered at least once.
   let fullscreenArmed = Boolean(document.fullscreenElement);
+  // Hold the active 10-second timeout ID while the student is outside fullscreen.
+  let fullscreenPenaltyTimer = null;
 
   // Human-friendly labels shown inside the warning popup modal.
   const VIOLATION_LABELS = {
     tab_switch: "Switching tabs or leaving the exam window",
-    fullscreen_exit: "Exiting fullscreen mode",
+    fullscreen_exit: "Not in fullscreen mode",
     copy_paste: "Using copy, paste, cut, or right-click",
     camera_off: "Webcam turned off or disconnected",
   };
 
   /**
-   * Request fullscreen on the document root if supported and not already active.
+   * Show or hide the blocking fullscreen overlay depending on current fullscreen state.
+   */
+  function syncFullscreenOverlay() {
+    if (!requireFullscreen || !fullscreenOverlay) {
+      return;
+    }
+    if (document.fullscreenElement) {
+      fullscreenOverlay.classList.add("d-none");
+    } else {
+      fullscreenOverlay.classList.remove("d-none");
+    }
+  }
+
+  /**
+   * Clear any pending 10-second fullscreen penalty timer.
+   */
+  function clearFullscreenPenaltyTimer() {
+    if (fullscreenPenaltyTimer !== null) {
+      clearTimeout(fullscreenPenaltyTimer);
+      fullscreenPenaltyTimer = null;
+    }
+  }
+
+  /**
+   * Schedule a fullscreen_exit violation if the student remains out of fullscreen for 10 seconds.
+   */
+  function scheduleFullscreenPenaltyTimer() {
+    if (!requireFullscreen || isTerminated || document.fullscreenElement) {
+      return;
+    }
+    if (fullscreenPenaltyTimer !== null) {
+      return;
+    }
+    fullscreenPenaltyTimer = setTimeout(function () {
+      fullscreenPenaltyTimer = null;
+      if (!document.fullscreenElement && !isTerminated) {
+        reportViolation("fullscreen_exit");
+        // Keep checking every 10 seconds while they refuse to return to fullscreen.
+        scheduleFullscreenPenaltyTimer();
+      }
+    }, 10000);
+  }
+
+  /**
+   * Request fullscreen on the document root and clear overlay/timers when granted.
    */
   async function requestExamFullscreen() {
     if (!requireFullscreen || document.fullscreenElement) {
+      syncFullscreenOverlay();
       return;
     }
     try {
       await document.documentElement.requestFullscreen();
       fullscreenArmed = true;
-      if (fullscreenOverlay) {
-        fullscreenOverlay.classList.add("d-none");
-      }
+      clearFullscreenPenaltyTimer();
+      syncFullscreenOverlay();
     } catch (error) {
-      // Show the prompt banner if the browser requires a direct button click gesture.
-      if (fullscreenOverlay) {
-        fullscreenOverlay.classList.remove("d-none");
-      }
+      // Keep the blocking overlay visible and keep the 10-second timer running.
+      syncFullscreenOverlay();
+      scheduleFullscreenPenaltyTimer();
     }
   }
 
@@ -88,13 +134,18 @@
       return;
     }
 
-    // Ignore duplicate events of the same type within 2 seconds (Section 12.3).
+    // Ignore duplicate events of the same type within 2 seconds (existing debounce).
     const nowMs = Date.now();
     const lastMs = lastReportedAt.get(violationType) || 0;
     if (nowMs - lastMs < 2000) {
       return;
     }
     lastReportedAt.set(violationType, nowMs);
+
+    // Notify webcam.js in case snapshot_mode is 'on_violation'.
+    if (window.ExamGuardWebcam && typeof window.ExamGuardWebcam.onViolationRecorded === "function") {
+      window.ExamGuardWebcam.onViolationRecorded();
+    }
 
     try {
       // Send the violation type as JSON with Django's X-CSRFToken header.
@@ -114,6 +165,7 @@
       // Redirect immediately to the result page when the server reaches max_violations.
       if (data.terminate) {
         isTerminated = true;
+        clearFullscreenPenaltyTimer();
         window.location.href = data.redirect || resultUrl;
         return;
       }
@@ -145,28 +197,32 @@
 
   // Configure fullscreen enforcement when enabled by the teacher for this exam.
   if (requireFullscreen) {
-    // Try entering fullscreen automatically; show prompt banner if a click gesture is required.
+    syncFullscreenOverlay();
+    // Try entering fullscreen automatically; otherwise overlay + 10s grace timer stay active.
     requestExamFullscreen();
+    if (!document.fullscreenElement) {
+      scheduleFullscreenPenaltyTimer();
+    }
 
-    // Wire the fullscreen prompt button so a single student click enters fullscreen cleanly.
+    // Wire the overlay's Enter Fullscreen button so clicking enters fullscreen immediately.
     if (enterFullscreenBtn) {
       enterFullscreenBtn.addEventListener("click", function () {
         requestExamFullscreen();
       });
     }
 
-    // Listen for fullscreen changes and record a violation when the student exits fullscreen.
+    // Listen for fullscreen changes: clear timer on enter, block + report on exit.
     document.addEventListener("fullscreenchange", function () {
       if (document.fullscreenElement) {
         fullscreenArmed = true;
-        if (fullscreenOverlay) {
-          fullscreenOverlay.classList.add("d-none");
+        clearFullscreenPenaltyTimer();
+        syncFullscreenOverlay();
+      } else {
+        syncFullscreenOverlay();
+        if (fullscreenArmed) {
+          reportViolation("fullscreen_exit");
         }
-      } else if (fullscreenArmed) {
-        reportViolation("fullscreen_exit");
-        if (fullscreenOverlay) {
-          fullscreenOverlay.classList.remove("d-none");
-        }
+        scheduleFullscreenPenaltyTimer();
       }
     });
   }
@@ -180,7 +236,7 @@
     });
   }
 
-  // Block copy, paste, cut, and context-menu events when enabled by the exam rules.
+  // Block copy, paste, cut, right-click, and text selection ONLY when block_copy_paste is on.
   if (blockCopyPaste) {
     ["copy", "paste", "cut", "contextmenu"].forEach(function (eventName) {
       // Prevent default browser clipboard/menu action and report the copy_paste violation.

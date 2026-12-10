@@ -2,7 +2,8 @@
  * webcam.js
  * Powers two flows when exam.require_camera is enabled:
  * 1) Pre-exam camera permission & live preview test on the Instructions page.
- * 2) In-exam camera readiness checks (every 3s) and periodic 640x480 JPEG snapshot uploads.
+ * 2) In-exam camera readiness checks (every 3s) and lightweight 480x360 JPEG
+ *    snapshot uploads controlled by exam.snapshot_mode (off / on_violation / periodic).
  */
 
 (function () {
@@ -18,7 +19,7 @@
      * Request webcam access on instructions load and enable Start only when video is live.
      */
     async function runCameraCheck() {
-      // Keep Start disabled while checking or when denied (Section 14).
+      // Keep Start disabled while checking or when denied.
       if (startBtn) {
         startBtn.disabled = true;
       }
@@ -72,9 +73,10 @@
     return;
   }
 
-  // Read snapshot endpoint, interval (seconds), and CSRF token from #exam-config.
+  // Read snapshot endpoint, mode, periodic interval (min 60s), and CSRF token from #exam-config.
   const snapshotUrl = configEl.dataset.snapshotUrl;
-  const intervalSeconds = Math.max(10, parseInt(configEl.dataset.snapshotInterval || "60", 10));
+  const snapshotMode = configEl.dataset.snapshotMode || "on_violation";
+  const intervalSeconds = Math.max(60, parseInt(configEl.dataset.snapshotInterval || "180", 10));
   const csrfToken = configEl.dataset.csrfToken;
   const examVideo = document.getElementById("exam-webcam-video");
   const examCanvas = document.getElementById("exam-webcam-canvas");
@@ -90,10 +92,10 @@
   }
 
   /**
-   * Capture a 640x480 JPEG frame from the video stream and upload it to Django.
+   * Capture a lightweight 480x360 JPEG (quality 0.5) frame and upload it to Django.
    */
   function captureAndUploadSnapshot() {
-    if (!activeStream || !examVideo || !examCanvas || !snapshotUrl) {
+    if (snapshotMode === "off" || !activeStream || !examVideo || !examCanvas || !snapshotUrl) {
       return;
     }
     const tracks = activeStream.getVideoTracks();
@@ -101,13 +103,13 @@
       return;
     }
 
-    // Draw current video frame onto a 640x480 off-screen canvas (Section 4.8 rule 9).
+    // Draw current video frame onto a 480x360 off-screen canvas for smaller storage footprint.
     const ctx = examCanvas.getContext("2d");
-    examCanvas.width = 640;
-    examCanvas.height = 480;
-    ctx.drawImage(examVideo, 0, 0, 640, 480);
+    examCanvas.width = 480;
+    examCanvas.height = 360;
+    ctx.drawImage(examVideo, 0, 0, 480, 360);
 
-    // Export JPEG at 0.6 quality and POST as multipart/form-data with X-CSRFToken.
+    // Export JPEG at 0.5 quality and POST as multipart/form-data with X-CSRFToken.
     examCanvas.toBlob(
       async function (blob) {
         if (!blob) {
@@ -124,16 +126,25 @@
             body: formData,
           });
         } catch (error) {
-          // Ignore transient upload errors; the next interval will upload a fresh snapshot.
+          // Ignore transient upload errors; server cap and next trigger govern future uploads.
         }
       },
       "image/jpeg",
-      0.6
+      0.5
     );
   }
 
+  // Expose violation snapshot hook so proctor.js captures an image when snapshot_mode is 'on_violation'.
+  window.ExamGuardWebcam = {
+    onViolationRecorded: function () {
+      if (snapshotMode === "on_violation") {
+        captureAndUploadSnapshot();
+      }
+    },
+  };
+
   /**
-   * Acquire the webcam stream for the exam screen and start health + snapshot timers.
+   * Acquire the webcam stream for the exam screen and start health + snapshot behavior.
    */
   async function startExamWebcam() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -147,14 +158,19 @@
         examVideo.srcObject = activeStream;
       }
 
-      // Take an initial snapshot shortly after camera starts, then every configured interval.
-      setTimeout(captureAndUploadSnapshot, 4000);
-      setInterval(captureAndUploadSnapshot, intervalSeconds * 1000);
+      // Schedule snapshot capture according to snapshot_mode while keeping camera monitoring active.
+      if (snapshotMode === "on_violation") {
+        // Take one baseline snapshot shortly after the exam starts.
+        setTimeout(captureAndUploadSnapshot, 3000);
+      } else if (snapshotMode === "periodic") {
+        // Capture one snapshot every configured snapshot_interval_seconds.
+        setInterval(captureAndUploadSnapshot, intervalSeconds * 1000);
+      }
     } catch (error) {
       reportCameraOff();
     }
 
-    // Check video track readyState every 3 seconds (Section 12.2).
+    // Check video track readyState every 3 seconds regardless of snapshot_mode.
     setInterval(function () {
       if (!activeStream) {
         reportCameraOff();

@@ -19,4 +19,6 @@ urlpatterns = [
     path("teacher/review/<int:attempt_id>/", views.teacher_review_detail_view, name="teacher_review_detail"),
     path("teacher/exams/<str:status>/", views.teacher_exam_list_view, name="teacher_exam_list"),
     path("manage/", views.admin_dashboard_view, name="admin_dashboard"),
+    path("manage/attempts/", views.admin_attempts_list_view, name="admin_attempts_list"),
+    path("manage/attempts/<int:attempt_id>/", views.admin_attempt_detail_view, name="admin_attempt_detail"),
 ]

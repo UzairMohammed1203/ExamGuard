@@ -272,8 +272,8 @@ class AttemptLoopTests(TestCase):
         r4 = self.client.post(url, data=json.dumps({"type": "camera_off"}), content_type="application/json").json()
         self.assertTrue(r4.get("ignored"))
 
-    def test_snapshot_upload_validation_rate_limit_and_hook(self):
-        """Snapshot endpoint validates image type/size, rate-limits, and invokes analyze_snapshot."""
+    def test_snapshot_modes_cap_validation_and_hook(self):
+        """Snapshot endpoint enforces off/on_violation/periodic modes, per-attempt cap, size, and Pillow."""
         attempt = start_attempt(self.exam, self.student1)
         self.client.force_login(self.student1)
         url = reverse("attempt_snapshot", args=[attempt.id])
@@ -281,31 +281,115 @@ class AttemptLoopTests(TestCase):
         # Build a valid small JPEG image in memory.
         buf = io.BytesIO()
         Image.new("RGB", (64, 48), color=(120, 150, 200)).save(buf, format="JPEG")
-        valid_jpeg = SimpleUploadedFile("snap1.jpg", buf.getvalue(), content_type="image/jpeg")
+
+        def make_jpeg(name: str):
+            return SimpleUploadedFile(name, buf.getvalue(), content_type="image/jpeg")
 
         with tempfile.TemporaryDirectory() as tmp_media:
             with override_settings(MEDIA_ROOT=tmp_media):
+                # Mode 'off' refuses snapshots even when require_camera is True.
+                Exam.objects.filter(pk=self.exam.id).update(
+                    require_camera=True,
+                    snapshot_mode=Exam.SnapshotMode.OFF,
+                )
+                off_resp = self.client.post(url, {"image": make_jpeg("off.jpg")})
+                self.assertEqual(off_resp.status_code, 400)
+                self.assertEqual(off_resp.json()["reason"], "snapshots_off")
+
+                # Mode 'on_violation' accepts snapshots immediately up to max_snapshots_per_attempt=2.
+                Exam.objects.filter(pk=self.exam.id).update(
+                    snapshot_mode=Exam.SnapshotMode.ON_VIOLATION,
+                    max_snapshots_per_attempt=2,
+                )
                 with patch("attempts.services.analyze_snapshot") as mock_hook:
-                    ok_resp = self.client.post(url, {"image": valid_jpeg})
-                    self.assertEqual(ok_resp.status_code, 200)
-                    self.assertTrue(ok_resp.json()["ok"])
-                    self.assertEqual(Snapshot.objects.filter(attempt=attempt).count(), 1)
+                    ok1 = self.client.post(url, {"image": make_jpeg("v1.jpg")})
+                    self.assertEqual(ok1.status_code, 200)
                     mock_hook.assert_called_once()
 
-                # Immediate second upload within half-interval is rate-limited (429).
-                second_jpeg = SimpleUploadedFile("snap2.jpg", buf.getvalue(), content_type="image/jpeg")
-                rate_resp = self.client.post(url, {"image": second_jpeg})
-                self.assertEqual(rate_resp.status_code, 429)
-
-                # Backdate previous snapshot so rate limit clears, then test invalid & oversized files.
-                Snapshot.objects.filter(attempt=attempt).update(
-                    taken_at=timezone.now() - timedelta(seconds=120)
-                )
+                # Invalid and oversized images are rejected before counting against the cap.
                 bad_file = SimpleUploadedFile("fake.jpg", b"not-an-image", content_type="image/jpeg")
                 self.assertEqual(self.client.post(url, {"image": bad_file}).status_code, 400)
-
                 oversized = SimpleUploadedFile("big.jpg", b"x" * (301 * 1024), content_type="image/jpeg")
                 self.assertEqual(self.client.post(url, {"image": oversized}).status_code, 400)
+
+                # Mode 'periodic' accepts the 2nd snapshot and rejects the 3rd at cap=2.
+                Exam.objects.filter(pk=self.exam.id).update(
+                    snapshot_mode=Exam.SnapshotMode.PERIODIC,
+                    snapshot_interval_seconds=180,
+                )
+                ok2 = self.client.post(url, {"image": make_jpeg("p2.jpg")})
+                self.assertEqual(ok2.status_code, 200)
+
+                over_cap = self.client.post(url, {"image": make_jpeg("p3.jpg")})
+                self.assertEqual(over_cap.status_code, 429)
+                self.assertEqual(over_cap.json()["reason"], "snapshot_limit_reached")
+                self.assertEqual(Snapshot.objects.filter(attempt=attempt).count(), 2)
+
+    def test_correct_answer_visibility_and_result_markers(self):
+        """Result page always shows percentage & markers, and reveals correct text only if enabled + COMPLETED."""
+        attempt = start_attempt(self.exam, self.student1)
+        wrong_opt = self.q_mcq.options.filter(is_correct=False).first()
+        correct_opt = self.q_mcq.options.get(is_correct=True)
+        save_answer(attempt, self.q_mcq.id, selected_option_id=wrong_opt.id)
+        finalize_attempt(attempt)
+
+        self.client.force_login(self.student1)
+        result_url = reverse("attempt_result", args=[attempt.id])
+
+        # Active exam + show_correct_answers=False: percentage & Wrong marker shown, correct text hidden.
+        r_hidden = self.client.get(result_url)
+        self.assertContains(r_hidden, "0.0%")
+        self.assertContains(r_hidden, "Wrong")
+        self.assertNotContains(r_hidden, "Correct answer:")
+
+        # Active exam + show_correct_answers=True: still hidden until COMPLETED.
+        Exam.objects.filter(pk=self.exam.id).update(show_correct_answers=True)
+        r_active = self.client.get(result_url)
+        self.assertNotContains(r_active, "Correct answer:")
+
+        # Completed exam + show_correct_answers=False: still hidden.
+        Exam.objects.filter(pk=self.exam.id).update(
+            show_correct_answers=False,
+            end_time=timezone.now() - timedelta(minutes=1),
+        )
+        r_comp_off = self.client.get(result_url)
+        self.assertNotContains(r_comp_off, "Correct answer:")
+
+        # Completed exam + show_correct_answers=True: reveals the correct answer text.
+        Exam.objects.filter(pk=self.exam.id).update(show_correct_answers=True)
+        r_comp_on = self.client.get(result_url)
+        self.assertContains(r_comp_on, "Correct answer:")
+        self.assertContains(r_comp_on, correct_opt.text)
+
+    def test_instructions_snapshot_notice_and_fullscreen_blocking_overlay(self):
+        """Instructions show snapshot mode; take page includes blocking overlay only when require_fullscreen is on."""
+        self.client.force_login(self.student1)
+        inst_url = reverse("exam_instructions", args=[self.exam.id])
+
+        Exam.objects.filter(pk=self.exam.id).update(snapshot_mode=Exam.SnapshotMode.OFF)
+        self.assertContains(self.client.get(inst_url), "Not taken during this exam.")
+
+        Exam.objects.filter(pk=self.exam.id).update(snapshot_mode=Exam.SnapshotMode.ON_VIOLATION)
+        self.assertContains(self.client.get(inst_url), "Taken at exam start and whenever a violation is recorded")
+
+        Exam.objects.filter(pk=self.exam.id).update(
+            snapshot_mode=Exam.SnapshotMode.PERIODIC,
+            snapshot_interval_seconds=180,
+            require_fullscreen=True,
+            block_copy_paste=False,
+        )
+        self.assertContains(self.client.get(inst_url), "Taken periodically every 180 seconds")
+
+        start_attempt(self.exam, self.student1)
+        take_resp = self.client.get(reverse("exam_take", args=[self.exam.id]))
+        self.assertContains(take_resp, 'id="fullscreen-blocking-overlay"')
+        self.assertContains(take_resp, 'data-require-fullscreen="true"')
+        self.assertContains(take_resp, 'data-block-copy-paste="false"')
+
+        # Turning require_fullscreen off removes the blocking overlay.
+        Exam.objects.filter(pk=self.exam.id).update(require_fullscreen=False)
+        take_no_fs = self.client.get(reverse("exam_take", args=[self.exam.id]))
+        self.assertNotContains(take_no_fs, 'id="fullscreen-blocking-overlay"')
 
     def test_class_comparison_shown_only_after_exam_completed(self):
         """Result page hides class average while ACTIVE and displays it once COMPLETED."""

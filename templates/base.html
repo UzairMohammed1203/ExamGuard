@@ -40,6 +40,7 @@
           {% elif request.user.role == 'admin' %}
             <a class="eg-nav-link" href="{% url 'admin_dashboard' %}">Dashboard</a>
             <a class="eg-nav-link" href="{% url 'admin_approvals' %}">Pending Approvals</a>
+            <a class="eg-nav-link" href="{% url 'admin_attempts_list' %}">Answers &amp; Grades</a>
             <a class="eg-nav-link" href="/admin/">Django Admin</a>
           {% endif %}
           <hr class="my-3">

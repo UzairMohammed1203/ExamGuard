@@ -34,15 +34,22 @@
      data-require-camera="{{ exam.require_camera|yesno:'true,false' }}"
      data-require-fullscreen="{{ exam.require_fullscreen|yesno:'true,false' }}"
      data-block-copy-paste="{{ exam.block_copy_paste|yesno:'true,false' }}"
+     data-snapshot-mode="{{ exam.snapshot_mode }}"
      data-snapshot-interval="{{ exam.snapshot_interval_seconds }}"
      data-csrf-token="{{ csrf_token }}">
 </div>
 
-{# Fullscreen prompt banner shown when fullscreen is required and not yet active #}
+{# Blocking overlay covering questions whenever fullscreen is required and not active #}
 {% if exam.require_fullscreen %}
-  <div id="fullscreen-required-banner" class="alert alert-warning d-flex justify-content-between align-items-center mb-3">
-    <span>Fullscreen mode is required for this exam.</span>
-    <button id="enter-fullscreen-btn" type="button" class="btn btn-sm btn-eg-primary">Enter Fullscreen</button>
+  <div id="fullscreen-blocking-overlay" class="eg-fullscreen-overlay">
+    <div class="eg-card p-4 text-center" style="max-width: 460px;">
+      <h2 class="h5 mb-2">Fullscreen Required</h2>
+      <p class="small text-muted mb-3">
+        Please enter fullscreen mode to view and answer questions. Staying outside fullscreen
+        for more than 10 seconds records a violation.
+      </p>
+      <button id="enter-fullscreen-btn" type="button" class="btn btn-eg-primary">Enter Fullscreen</button>
+    </div>
   </div>
 {% endif %}
 

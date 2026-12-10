@@ -21,9 +21,15 @@
         {% endif %}
       </div>
     </div>
-    <div class="d-flex gap-2">
-      <a href="{% url 'teacher_review_detail' attempt.id %}" class="btn btn-sm btn-eg-primary">Grade Written Answers</a>
-      <a href="{% url 'exam_students' exam.id %}" class="btn btn-sm btn-outline-secondary">Back to Records</a>
+    <div class="d-flex gap-2 align-items-center">
+      {# Admins see a read-only badge and cannot open grading forms; teachers can grade #}
+      {% if read_only %}
+        <span class="badge bg-secondary">Read-Only Admin View</span>
+        <a href="{% url 'admin_attempts_list' %}" class="btn btn-sm btn-outline-secondary">Back to Attempts</a>
+      {% else %}
+        <a href="{% url 'teacher_review_detail' attempt.id %}" class="btn btn-sm btn-eg-primary">Grade Written Answers</a>
+        <a href="{% url 'exam_students' exam.id %}" class="btn btn-sm btn-outline-secondary">Back to Records</a>
+      {% endif %}
     </div>
   </div>
 </div>

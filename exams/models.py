@@ -82,6 +82,13 @@ class Exam(models.Model):
         COMPLETED = "completed", "Completed"
         CANCELLED = "cancelled", "Cancelled"
 
+    class SnapshotMode(models.TextChoices):
+        """Controls when webcam snapshots are captured during an attempt."""
+
+        OFF = "off", "Off"
+        ON_VIOLATION = "on_violation", "On Violation"
+        PERIODIC = "periodic", "Periodic"
+
     # Core exam details and ownership links.
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
@@ -114,14 +121,21 @@ class Exam(models.Model):
         related_name="cancelled_exams",
     )
 
-    # Anti-cheating rules read when a student starts an attempt.
+    # Anti-cheating and result-visibility rules read when a student starts or views results.
     require_camera = models.BooleanField(default=True)
     require_fullscreen = models.BooleanField(default=True)
     max_violations = models.PositiveSmallIntegerField(default=3)
     block_copy_paste = models.BooleanField(default=True)
     shuffle_questions = models.BooleanField(default=True)
     shuffle_options = models.BooleanField(default=True)
-    snapshot_interval_seconds = models.PositiveIntegerField(default=60)
+    show_correct_answers = models.BooleanField(default=False)
+    snapshot_mode = models.CharField(
+        max_length=20,
+        choices=SnapshotMode.choices,
+        default=SnapshotMode.ON_VIOLATION,
+    )
+    max_snapshots_per_attempt = models.PositiveSmallIntegerField(default=20)
+    snapshot_interval_seconds = models.PositiveIntegerField(default=180)
 
     # Creation timestamp for sorting exams newest-first.
     created_at = models.DateTimeField(auto_now_add=True)

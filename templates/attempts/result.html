@@ -19,7 +19,7 @@
     </div>
     <div class="text-end">
       <div class="h3 mb-1">
-        {{ current_score }} / {{ total_marks }}
+        {{ current_score }} / {{ total_marks }} ({{ percentage }}%)
         {# Show Provisional badge whenever any written answer awaits teacher grading #}
         {% if is_provisional %}
           <span class="badge bg-warning text-dark fs-6 align-middle">Provisional</span>
@@ -29,7 +29,7 @@
       {% if passed %}
         <span class="badge bg-success">Passed (Passing: {{ exam.passing_marks }})</span>
       {% else %}
-        <span class="badge bg-danger">Below Passing (Passing: {{ exam.passing_marks }})</span>
+        <span class="badge bg-danger">Failed (Passing: {{ exam.passing_marks }})</span>
       {% endif %}
     </div>
   </div>
@@ -78,7 +78,19 @@
   {% for row in review_rows %}
     <div class="border rounded p-3 mb-3">
       <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="fw-semibold">Q{{ row.display_number }} ({{ row.question.get_question_type_display }})</span>
+        <div>
+          <span class="fw-semibold">Q{{ row.display_number }} ({{ row.question.get_question_type_display }})</span>
+          {# Always show per-question Correct / Wrong / Partial / Pending marker #}
+          {% if row.result_marker == 'correct' %}
+            <span class="badge bg-success ms-1">Correct</span>
+          {% elif row.result_marker == 'wrong' %}
+            <span class="badge bg-danger ms-1">Wrong</span>
+          {% elif row.result_marker == 'partial' %}
+            <span class="badge bg-info text-dark ms-1">Partial</span>
+          {% else %}
+            <span class="badge bg-warning text-dark ms-1">Pending</span>
+          {% endif %}
+        </div>
         <span class="badge bg-light text-dark border">
           {% if row.answer and row.answer.marks_awarded != None %}
             {{ row.answer.marks_awarded }} / {{ row.question.marks }} marks
@@ -89,7 +101,7 @@
       </div>
       <p class="mb-2">{{ row.question.text|linebreaksbr }}</p>
 
-      {# Show student choice vs correct option for MCQs, or saved text for written questions #}
+      {# Show student choice, and show correct option text ONLY when reveal_correct_answers is True #}
       {% if row.question.question_type == 'mcq' %}
         <div class="small">
           <div>
@@ -100,7 +112,7 @@
               <span class="text-muted">Unanswered</span>
             {% endif %}
           </div>
-          {% if row.correct_option %}
+          {% if reveal_correct_answers and row.correct_option %}
             <div class="text-success"><strong>Correct answer:</strong> {{ row.correct_option.text }}</div>
           {% endif %}
         </div>

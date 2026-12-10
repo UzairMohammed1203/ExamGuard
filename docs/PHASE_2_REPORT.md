@@ -109,12 +109,16 @@ No schema migrations were required in Phase 2 because Phase 1 already created `V
 
 ## 8. How to Run and Test
 
-### Commands
+### Commands & Test Result
 ```powershell
 cd C:\Users\Admin\Desktop\ExamGuard
+.\.venv\Scripts\python.exe manage.py check
 .\.venv\Scripts\python.exe manage.py test -v 2
 .\.venv\Scripts\python.exe manage.py runserver
 ```
+
+- `manage.py check`: `0 silenced` issues.
+- `manage.py test -v 2`: **24 tests** ran in `55.794s` — **OK** (zero failures, zero warnings).
 
 ### Acceptance Checklist
 | Acceptance Criterion | Status | Evidence |

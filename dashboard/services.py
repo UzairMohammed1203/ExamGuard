@@ -380,3 +380,19 @@ def get_teacher_review_queryset(teacher: User):
         .distinct()
         .order_by("-submitted_at")
     )
+
+
+def get_admin_attempts_queryset():
+    """Return all finished attempts across all exams and branches for read-only admin review."""
+    return (
+        Attempt.objects.filter(
+            status__in=[
+                Attempt.Status.SUBMITTED,
+                Attempt.Status.AUTO_SUBMITTED,
+                Attempt.Status.TERMINATED,
+            ]
+        )
+        .select_related("exam", "exam__branch", "student")
+        .annotate(violation_count=Count("violations", distinct=True))
+        .order_by("-submitted_at", "-started_at")
+    )

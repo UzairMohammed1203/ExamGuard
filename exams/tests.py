@@ -16,6 +16,7 @@ from django.utils import timezone
 # App models and services under test.
 from accounts.models import Branch, User
 from attempts.models import Attempt
+from exams.forms import ExamForm
 from exams.models import Exam, Question
 from exams.services import (
     add_question_to_exam,
@@ -163,3 +164,30 @@ class ExamBuilderTests(TestCase):
             add_question_to_exam(exam, question_type=Question.Type.SHORT, text="Extra", marks=1, order=2)
         with self.assertRaises(ValidationError):
             delete_exam(exam)
+
+    def test_exam_form_snapshot_mode_interval_and_show_correct_answers(self):
+        """ExamForm enforces >= 60s interval in periodic mode and saves show_correct_answers."""
+        base_data = {
+            "title": "Rules Form Test",
+            "description": "",
+            "branch": self.branch.id,
+            "start_time": (self.now + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M"),
+            "end_time": (self.now + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M"),
+            "duration_minutes": 30,
+            "passing_marks": 1,
+            "max_violations": 3,
+            "snapshot_mode": Exam.SnapshotMode.PERIODIC,
+            "max_snapshots_per_attempt": 15,
+            "snapshot_interval_seconds": 30,
+            "show_correct_answers": True,
+        }
+        bad_form = ExamForm(data=base_data)
+        self.assertFalse(bad_form.is_valid())
+        self.assertIn("snapshot_interval_seconds", bad_form.errors)
+
+        base_data["snapshot_interval_seconds"] = 180
+        good_form = ExamForm(data=base_data)
+        self.assertTrue(good_form.is_valid())
+        self.assertTrue(good_form.cleaned_data["show_correct_answers"])
+        self.assertEqual(good_form.cleaned_data["snapshot_mode"], Exam.SnapshotMode.PERIODIC)
+        self.assertEqual(good_form.cleaned_data["max_snapshots_per_attempt"], 15)

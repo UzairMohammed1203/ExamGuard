@@ -30,6 +30,9 @@ class ExamForm(forms.ModelForm):
             "block_copy_paste",
             "shuffle_questions",
             "shuffle_options",
+            "show_correct_answers",
+            "snapshot_mode",
+            "max_snapshots_per_attempt",
             "snapshot_interval_seconds",
         ]
         # Render HTML5 datetime-local inputs with Bootstrap classes for clear entry.
@@ -48,12 +51,15 @@ class ExamForm(forms.ModelForm):
             "duration_minutes": forms.NumberInput(attrs={"class": "form-control", "min": 1}),
             "passing_marks": forms.NumberInput(attrs={"class": "form-control", "min": 0}),
             "max_violations": forms.NumberInput(attrs={"class": "form-control", "min": 1}),
-            "snapshot_interval_seconds": forms.NumberInput(attrs={"class": "form-control", "min": 10}),
+            "snapshot_mode": forms.Select(attrs={"class": "form-select", "id": "id_snapshot_mode"}),
+            "max_snapshots_per_attempt": forms.NumberInput(attrs={"class": "form-control", "min": 1}),
+            "snapshot_interval_seconds": forms.NumberInput(attrs={"class": "form-control", "min": 60}),
             "require_camera": forms.CheckboxInput(attrs={"class": "form-check-input"}),
             "require_fullscreen": forms.CheckboxInput(attrs={"class": "form-check-input"}),
             "block_copy_paste": forms.CheckboxInput(attrs={"class": "form-check-input"}),
             "shuffle_questions": forms.CheckboxInput(attrs={"class": "form-check-input"}),
             "shuffle_options": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+            "show_correct_answers": forms.CheckboxInput(attrs={"class": "form-check-input"}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -64,16 +70,29 @@ class ExamForm(forms.ModelForm):
         self.fields["end_time"].input_formats = ["%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"]
 
     def clean(self):
-        """Ensure end_time is strictly after start_time and duration is positive."""
+        """Ensure end_time is after start_time, duration is positive, and snapshot settings are valid."""
         cleaned_data = super().clean()
         start_time = cleaned_data.get("start_time")
         end_time = cleaned_data.get("end_time")
         duration_minutes = cleaned_data.get("duration_minutes")
+        snapshot_mode = cleaned_data.get("snapshot_mode")
+        snapshot_interval = cleaned_data.get("snapshot_interval_seconds")
+        max_snapshots = cleaned_data.get("max_snapshots_per_attempt")
 
         if start_time and end_time and end_time <= start_time:
             self.add_error("end_time", "End time must be after start time.")
         if duration_minutes is not None and duration_minutes <= 0:
             self.add_error("duration_minutes", "Duration must be greater than 0 minutes.")
+
+        # Enforce minimum 60-second interval when periodic snapshots are selected.
+        if snapshot_mode == Exam.SnapshotMode.PERIODIC:
+            if snapshot_interval is None or snapshot_interval < 60:
+                self.add_error("snapshot_interval_seconds", "Periodic snapshot interval must be at least 60 seconds.")
+        elif snapshot_interval is None:
+            cleaned_data["snapshot_interval_seconds"] = 180
+
+        if max_snapshots is not None and max_snapshots < 1:
+            self.add_error("max_snapshots_per_attempt", "Maximum snapshots must be at least 1.")
 
         return cleaned_data
 

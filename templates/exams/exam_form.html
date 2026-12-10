@@ -90,13 +90,29 @@
               <label class="form-check-label" for="{{ form.shuffle_options.id_for_label }}">Shuffle MCQ Options</label>
             </div>
           </div>
-          <div class="col-md-6">
+          <div class="col-md-4">
+            <div class="form-check">
+              {{ form.show_correct_answers }}
+              <label class="form-check-label" for="{{ form.show_correct_answers.id_for_label }}">Show Correct Answers After Exam Ends</label>
+            </div>
+          </div>
+          <div class="col-md-4">
             <label class="form-label" for="{{ form.max_violations.id_for_label }}">Max Violations Before Auto-Submit</label>
             {{ form.max_violations }}
           </div>
-          <div class="col-md-6">
-            <label class="form-label" for="{{ form.snapshot_interval_seconds.id_for_label }}">Snapshot Interval (seconds)</label>
+          <div class="col-md-4">
+            <label class="form-label" for="{{ form.snapshot_mode.id_for_label }}">Snapshot Mode</label>
+            {{ form.snapshot_mode }}
+          </div>
+          <div class="col-md-4" id="max-snapshots-group">
+            <label class="form-label" for="{{ form.max_snapshots_per_attempt.id_for_label }}">Max Snapshots Per Attempt</label>
+            {{ form.max_snapshots_per_attempt }}
+            {% if form.max_snapshots_per_attempt.errors %}<div class="text-danger small mt-1">{{ form.max_snapshots_per_attempt.errors|striptags }}</div>{% endif %}
+          </div>
+          <div class="col-md-4" id="snapshot-interval-group">
+            <label class="form-label" for="{{ form.snapshot_interval_seconds.id_for_label }}">Snapshot Interval (seconds, min 60)</label>
             {{ form.snapshot_interval_seconds }}
+            {% if form.snapshot_interval_seconds.errors %}<div class="text-danger small mt-1">{{ form.snapshot_interval_seconds.errors|striptags }}</div>{% endif %}
           </div>
         </div>
 
@@ -112,4 +128,33 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{# Script toggling snapshot interval and cap inputs based on selected snapshot_mode #}
+{% block extra_js %}
+<script>
+  (function () {
+    // Locate snapshot mode select and dependent input wrappers.
+    const modeSelect = document.getElementById("id_snapshot_mode");
+    const capGroup = document.getElementById("max-snapshots-group");
+    const intervalGroup = document.getElementById("snapshot-interval-group");
+    if (!modeSelect) {
+      return;
+    }
+
+    // Show snapshot cap when mode != off, and interval only when mode == periodic.
+    function syncSnapshotFields() {
+      const mode = modeSelect.value;
+      if (capGroup) {
+        capGroup.style.display = mode === "off" ? "none" : "";
+      }
+      if (intervalGroup) {
+        intervalGroup.style.display = mode === "periodic" ? "" : "none";
+      }
+    }
+
+    syncSnapshotFields();
+    modeSelect.addEventListener("change", syncSnapshotFields);
+  })();
+</script>
 {% endblock %}

@@ -86,8 +86,9 @@ Option (text, is_correct)
 ## 5. Server-Authoritative & Scalability Design
 
 - **Deadlines:** `Attempt.deadline = min(started_at + duration_minutes, exam.end_time)`. `save_answer` rejects submissions past `deadline + 5s`.
-- **Violations & Debounce:** `proctor.js` debounces identical events for 2 seconds; `attempts.services.record_violation` enforces the same 2-second server debounce, warns when `count < max_violations`, and calls `finalize_attempt(..., AUTO_SUBMITTED)` at `max_violations`.
-- **Snapshots:** `webcam.js` captures `640x480` JPEG (quality `0.6`); `save_snapshot` enforces `<= 300 KB`, Pillow image verification (`JPEG`/`PNG`), half-interval rate limiting, and invokes `analyze_snapshot(snapshot)`.
+- **Fullscreen & Violations:** When `Exam.require_fullscreen` is True, `proctor.js` covers questions with a blocking overlay whenever not in fullscreen and reports `fullscreen_exit` if still outside fullscreen after 10 seconds (subject to 2s client & server debounce). `attempts.services.record_violation` warns below `max_violations` and calls `finalize_attempt(..., AUTO_SUBMITTED)` at the limit.
+- **Snapshots:** `Exam.snapshot_mode` (`off`, `on_violation`, `periodic`) and `max_snapshots_per_attempt` (default `20`) control capture independently of `require_camera`. `webcam.js` captures `480x360` JPEG (quality `0.5`); `save_snapshot` refuses uploads in `off` mode or at the cap, enforces `<= 300 KB` + Pillow verification, and invokes `analyze_snapshot(snapshot)`.
+- **Result Visibility & Admin Read-Only Rule:** `build_result_review(..., for_student=True)` reveals correct answer text only when `exam.show_correct_answers` is `True` and `exam.status == COMPLETED`. Multiple admins share global read-only access (`/manage/attempts/`) while `grade_written_answers` and grading views enforce that admins cannot change marks.
 - **Lazy Finalization:** `finalize_if_expired(attempt)` closes overdue `in_progress` attempts when touched by dashboards, `/take/`, `/time/`, or `/result/`, avoiding background job queues.
 - **Idempotency:** `finalize_attempt` wraps grading in `transaction.atomic()` + `select_for_update()` and exits early if `status != 'in_progress'`.
 - **Indexes & Constraints:** `db_index=True` on `User.role`, `Exam.start_time`, `Exam.end_time`, `Violation.timestamp`; unique constraints on `(exam, student)` and `(attempt, question)`.

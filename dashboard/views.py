@@ -5,7 +5,7 @@ All counts and querysets come from dashboard/services.py.
 
 # Django imports for rendering, redirects, messages, and HTTP 403/404 responses.
 from django.contrib import messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -16,6 +16,7 @@ from attempts.models import Attempt
 from attempts.services import build_result_review, finalize_if_expired, grade_written_answers
 from exams.models import Exam, Question
 from .services import (
+    get_admin_attempts_queryset,
     get_admin_dashboard_context,
     get_exam_statistics_context,
     get_student_dashboard_context,
@@ -219,7 +220,9 @@ def teacher_review_detail_view(request, attempt_id: int):
             messages.error(request, parse_error)
         else:
             try:
-                grade_written_answers(attempt, grades_payload)
+                grade_written_answers(attempt, grades_payload, actor=request.user)
+            except PermissionDenied as exc:
+                return HttpResponseForbidden(str(exc))
             except ValidationError as exc:
                 messages.error(request, exc.message)
             else:
@@ -235,5 +238,43 @@ def teacher_review_detail_view(request, attempt_id: int):
             "written_rows": written_rows,
             "is_provisional": review_context["is_provisional"],
             "total_marks": review_context["total_marks"],
+        },
+    )
+
+
+@role_required(User.Role.ADMIN)
+def admin_attempts_list_view(request):
+    """Paginated read-only list of student attempts across all exams for any admin."""
+    attempts_qs = get_admin_attempts_queryset()
+    page_obj = paginate_queryset(attempts_qs, request.GET.get("page"))
+    return render(request, "dashboard/admin_attempts.html", {"page_obj": page_obj})
+
+
+@role_required(User.Role.ADMIN)
+def admin_attempt_detail_view(request, attempt_id: int):
+    """Read-only attempt inspection for admins; strictly blocks any mark modifications."""
+    # Enforce in the view that admins can only inspect (GET), never submit changes.
+    if request.method != "GET":
+        return HttpResponseForbidden("Administrators may view answers and grades but cannot change marks.")
+
+    attempt = get_object_or_404(
+        Attempt.objects.select_related("exam", "exam__branch", "student"),
+        pk=attempt_id,
+    )
+    attempt = finalize_if_expired(attempt)
+    review_context = build_result_review(attempt)
+    violations = list(attempt.violations.order_by("timestamp"))
+    snapshots = list(attempt.snapshots.order_by("taken_at"))
+
+    return render(
+        request,
+        "dashboard/attempt_detail.html",
+        {
+            "attempt": attempt,
+            "exam": attempt.exam,
+            "violations": violations,
+            "snapshots": snapshots,
+            "read_only": True,
+            **review_context,
         },
     )

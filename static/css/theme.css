@@ -212,6 +212,18 @@ body {
   background-color: #1F222D;
 }
 
+/* Fullscreen blocking overlay covering exam questions until fullscreen is active */
+.eg-fullscreen-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1040;
+  background-color: rgba(247, 245, 251, 0.97);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+}
+
 /* --- Responsive Sidebar Collapse on Narrow Screens --- */
 @media (max-width: 768px) {
   .eg-shell {

@@ -209,7 +209,7 @@ def attempt_result_view(request, attempt_id: int):
         messages.info(request, "This attempt is still in progress.")
         return redirect("exam_take", exam_id=attempt.exam_id)
 
-    review_context = build_result_review(attempt)
+    review_context = build_result_review(attempt, for_student=True)
     class_comparison = get_class_comparison_for_attempt(attempt)
     return render(
         request,
@@ -259,7 +259,7 @@ def upload_snapshot_view(request, attempt_id: int):
     uploaded_image = request.FILES.get("image")
     ok, reason = save_snapshot(attempt, uploaded_image)
     if not ok:
-        status_code = 429 if reason == "rate_limited" else 400
+        status_code = 429 if reason == "snapshot_limit_reached" else 400
         return JsonResponse({"ok": False, "reason": reason}, status=status_code)
 
     return JsonResponse({"ok": True})

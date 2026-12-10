@@ -10,8 +10,8 @@ import random
 # Third-party import for validating uploaded webcam snapshots are real JPEG/PNG images.
 from PIL import Image, UnidentifiedImageError
 
-# Django imports for validation, atomic locking, aggregation, and server clock access.
-from django.core.exceptions import ValidationError
+# Django imports for validation, permissions, atomic locking, aggregation, and server clock access.
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, Max, Min, Q
 from django.utils import timezone
@@ -257,11 +257,15 @@ def finalize_expired_attempts_for_queryset(attempts_qs) -> None:
             finalize_attempt(attempt, status=Attempt.Status.AUTO_SUBMITTED)
 
 
-def build_result_review(attempt: Attempt) -> dict:
-    """Prepare per-question review data, pass/fail status, and Provisional flag."""
+def build_result_review(attempt: Attempt, *, for_student: bool = False) -> dict:
+    """Prepare per-question review data, percentage, markers, and conditional correct answers."""
     # Reuse the ordered question helper so review order matches what the student saw.
     ordered_items = get_ordered_questions_for_attempt(attempt)
     has_ungraded_written = False
+    # Correct answer text is revealed to students only when enabled AND the exam has completed.
+    reveal_correct_answers = bool(
+        attempt.exam.show_correct_answers and attempt.exam.status == Exam.Status.COMPLETED
+    )
 
     review_rows = []
     for item in ordered_items:
@@ -269,33 +273,52 @@ def build_result_review(attempt: Attempt) -> dict:
         answer = item["answer"]
         options = item["options"]
 
-        # Identify the correct option for MCQ questions so students can review answers.
+        # Identify the correct option for MCQ questions.
         correct_option = next((opt for opt in options if opt.is_correct), None)
 
-        # Flag Provisional if any short/code question has not been graded by the teacher yet.
-        if question.question_type in (Question.Type.SHORT, Question.Type.CODE):
+        # Compute per-question correctness marker shown on the result page.
+        if question.question_type == Question.Type.MCQ:
+            is_correct = bool(answer and answer.selected_option and answer.selected_option.is_correct)
+            result_marker = "correct" if is_correct else "wrong"
+        else:
             if answer is None or answer.marks_awarded is None:
                 has_ungraded_written = True
+                result_marker = "pending"
+            elif answer.marks_awarded >= question.marks:
+                result_marker = "correct"
+            elif answer.marks_awarded > 0:
+                result_marker = "partial"
+            else:
+                result_marker = "wrong"
+
+        # Never leak correct option text to students before reveal conditions are met.
+        visible_correct_option = (
+            correct_option if (not for_student or reveal_correct_answers) else None
+        )
 
         review_rows.append(
             {
                 "display_number": item["display_number"],
                 "question": question,
                 "answer": answer,
-                "correct_option": correct_option,
+                "correct_option": visible_correct_option,
+                "result_marker": result_marker,
             }
         )
 
     total_marks = attempt.exam.total_marks
     current_score = attempt.score if attempt.score is not None else 0
+    percentage = round((current_score / total_marks) * 100, 1) if total_marks > 0 else 0.0
     passed = current_score >= attempt.exam.passing_marks
 
     return {
         "review_rows": review_rows,
         "total_marks": total_marks,
         "current_score": current_score,
+        "percentage": percentage,
         "passed": passed,
         "is_provisional": has_ungraded_written,
+        "reveal_correct_answers": reveal_correct_answers,
     }
 
 
@@ -354,22 +377,24 @@ def record_violation(attempt: Attempt, violation_type: str) -> dict:
 
 
 def save_snapshot(attempt: Attempt, uploaded_file) -> tuple[bool, str | None]:
-    """Validate and save a periodic webcam snapshot, then invoke analyze_snapshot hook."""
+    """Validate and save a webcam snapshot when snapshot_mode allows and cap is not reached."""
     # Ignore snapshots if the attempt is no longer active.
     if attempt.status != Attempt.Status.IN_PROGRESS:
         return False, "not_in_progress"
 
-    # Reject missing or oversized files (> 300 KB per Section 12.3).
+    # Refuse snapshots when the exam's snapshot_mode is set to off.
+    if attempt.exam.snapshot_mode == Exam.SnapshotMode.OFF:
+        return False, "snapshots_off"
+
+    # Enforce per-attempt snapshot cap configured on the Exam.
+    if attempt.snapshots.count() >= attempt.exam.max_snapshots_per_attempt:
+        return False, "snapshot_limit_reached"
+
+    # Reject missing or oversized files (> 300 KB).
     if uploaded_file is None:
         return False, "missing_file"
     if uploaded_file.size > MAX_SNAPSHOT_BYTES:
         return False, "file_too_large"
-
-    # Enforce server rate limit: at most one snapshot per half of snapshot_interval_seconds.
-    min_gap = max(1.0, attempt.exam.snapshot_interval_seconds / 2.0)
-    latest_snapshot = attempt.snapshots.order_by("-taken_at").first()
-    if latest_snapshot and latest_snapshot.taken_at > timezone.now() - timedelta(seconds=min_gap):
-        return False, "rate_limited"
 
     # Validate the binary content with Pillow to guarantee it is a real JPEG or PNG image.
     try:
@@ -397,8 +422,13 @@ def save_snapshot(attempt: Attempt, uploaded_file) -> tuple[bool, str | None]:
 
 
 @transaction.atomic
-def grade_written_answers(attempt: Attempt, grades: list[dict]) -> Attempt:
+def grade_written_answers(attempt: Attempt, grades: list[dict], *, actor: User | None = None) -> Attempt:
     """Save teacher marks and comments for short/code answers and recompute Attempt.score."""
+    # Enforce in the service layer that only the owning teacher (never an admin) can alter marks.
+    if actor is not None:
+        if actor.role != User.Role.TEACHER or attempt.exam.created_by_id != actor.id:
+            raise PermissionDenied("Administrators and other users cannot modify marks.")
+
     # Lock the attempt and load all its answers with their parent questions in one query.
     locked_attempt = Attempt.objects.select_for_update().select_related("exam").get(pk=attempt.pk)
     if not locked_attempt.is_finished:

@@ -6,7 +6,8 @@ Verifies real database counts and checks that query counts remain constant as re
 # Standard library import for exam scheduling offsets.
 from datetime import timedelta
 
-# Django imports for tests, query capture, and URL helpers.
+# Django imports for tests, permissions, query capture, and URL helpers.
+from django.core.exceptions import PermissionDenied
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
@@ -16,7 +17,7 @@ from django.utils import timezone
 # App models and services under test.
 from accounts.models import Branch, User
 from attempts.models import Answer, Attempt, Violation
-from attempts.services import finalize_attempt, save_answer, start_attempt
+from attempts.services import finalize_attempt, grade_written_answers, save_answer, start_attempt
 from exams.models import Question
 from exams.services import add_question_to_exam, create_exam, publish_exam
 
@@ -288,6 +289,12 @@ class DashboardCountsAndScalabilityTests(TestCase):
         self.assertEqual(self.client.get(reverse("teacher_attempt_detail", args=[attempt.id])).status_code, 403)
         self.assertEqual(self.client.get(reverse("teacher_review_detail", args=[attempt.id])).status_code, 403)
 
+        # Owner teacher can inspect attempt detail even when zero snapshots exist.
+        self.client.force_login(self.teacher)
+        detail_resp = self.client.get(reverse("teacher_attempt_detail", args=[attempt.id]))
+        self.assertEqual(detail_resp.status_code, 200)
+        self.assertContains(detail_resp, "No webcam snapshots captured for this attempt.")
+
         # Owner teacher: marks above max (3 > 2) are rejected.
         self.client.force_login(self.teacher)
         review_url = reverse("teacher_review_detail", args=[attempt.id])
@@ -351,3 +358,51 @@ class DashboardCountsAndScalabilityTests(TestCase):
 
         self.assertEqual(len(stats_before), len(stats_after))
         self.assertEqual(len(records_before), len(records_after))
+
+    def test_multiple_admins_can_view_answers_but_cannot_change_marks(self):
+        """Admins share global read-only access to answers/grades and are blocked from grading."""
+        second_admin = User.objects.create_superuser(
+            email="admin2@test.local",
+            password="Password123!",
+            full_name="Second Admin",
+        )
+        attempt = start_attempt(self.active_exam, self.student)
+        short_q = self.active_exam.questions.first()
+        save_answer(attempt, short_q.id, text_answer="Student written explanation")
+        finalize_attempt(attempt)
+
+        # Service layer explicitly forbids an admin from modifying marks.
+        with self.assertRaises(PermissionDenied):
+            grade_written_answers(
+                attempt,
+                [{"question_id": short_q.id, "marks_awarded": 2, "teacher_comment": "Admin edit"}],
+                actor=self.admin,
+            )
+
+        # Both admins can view the attempt detail (even with zero snapshots) and answers.
+        for adm in (self.admin, second_admin):
+            self.client.force_login(adm)
+            list_resp = self.client.get(reverse("admin_attempts_list"))
+            self.assertEqual(list_resp.status_code, 200)
+
+            detail_url = reverse("admin_attempt_detail", args=[attempt.id])
+            detail_resp = self.client.get(detail_url)
+            self.assertEqual(detail_resp.status_code, 200)
+            self.assertContains(detail_resp, "Student written explanation")
+            self.assertContains(detail_resp, "No webcam snapshots captured for this attempt.")
+            self.assertNotContains(detail_resp, "Grade Written Answers")
+
+            # POSTing to admin detail or teacher review view is blocked with 403 Forbidden.
+            self.assertEqual(self.client.post(detail_url, {}).status_code, 403)
+            self.assertEqual(
+                self.client.post(
+                    reverse("teacher_review_detail", args=[attempt.id]),
+                    {f"marks_{short_q.id}": "2"},
+                ).status_code,
+                403,
+            )
+
+        # Confirm score remained 0 and written answer stayed ungraded.
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.score, 0)
+        self.assertIsNone(Answer.objects.get(attempt=attempt, question=short_q).marks_awarded)
